@@ -9,8 +9,8 @@ A browser-based **3D Drone Light Show & Dot-Matrix Portrait Generator** built in
 ## Features
 
 - **100% Client-Side & Private** — All image processing, WebGL rendering, audio synthesis, and video recording run locally in your browser. Photos never leave your device.
-- **Smart Face Detection & Portrait Framing** — Uses the browser `FaceDetector` API when available, with a pure-JavaScript YCbCr skin-tone and facial-feature contrast fallback (`estimateSkinFaceBox`) to frame the head and shoulders in a 1:1 square portrait when **Focus face** is enabled.
-- **Geodesic Background Suppression** — Border-seeded background isolation (`estimateForegroundMask`) removes bright backgrounds (such as grass, sky, or walls) around the subject while protecting facial skin, eyes, hair, and clothing contours.
+- **Transparent Background Removal (`Remove bg`)** — Automatically isolates the person/subject using local in-browser MediaPipe SelfieSegmentation (with transparent PNG alpha support and geodesic border-flood fallback), removing cluttered backgrounds in both the dot matrix and the uploaded preview thumbnail.
+- **Smart Face Detection & Gentle Framing** — Uses the browser `FaceDetector` API when available, with a pure-JavaScript YCbCr skin-tone and facial-feature contrast fallback (`estimateSkinFaceBox`) to gently center a 1:1 square frame on the face without aggressive zoom on tall or wide photos.
 - **Accurate Dot-Matrix Portrait Sampling** — Processes images at `280×280` square resolution with foreground auto-levels, exposure balancing for shaded faces, multi-scale local contrast + unsharp sharpening, and edge-aware dithering (`sampleGrid`) on a hexagonal grid.
 - **Per-Dot Size, Brightness & Color Shading** — Each drone dot modulates its size, alpha, and color smoothly based on local luminance:
   - **Photo colors** (on by default): Preserves natural skin tones, hair highlights, flowers, and clothing colors.
@@ -42,7 +42,8 @@ A browser-based **3D Drone Light Show & Dot-Matrix Portrait Generator** built in
 - **Darker / Brighter** — Adjusts gamma exposure and sampling threshold in real time.
 - **Dots (`Big` / `Medium` / `Fine`)** — Switches total drone count (`3400` / `5400` / `8200`).
 - **Toggles:**
-  - `Focus face` — Enables automatic square face framing, soft square edge fade, and background suppression (uncheck for full-frame images).
+  - `Remove bg` — Removes the image background into a transparent cutout for both the preview thumbnail and dot formation.
+  - `Focus face` — Enables automatic gentle face-centered square framing (uncheck for default full-width square crop).
   - `Photo colors` — Switches between faithful photo RGB colors and warm monochrome drone LEDs.
   - `Record video` — Captures the 3D show canvas into a downloadable video file.
   - `Sound` — Enables Web Audio ambient synth and firework pops.
@@ -74,7 +75,7 @@ You can test the renderer immediately without uploading a photo using URL query 
 
 ## Tech Stack
 
-- **HTML5 / CSS3 / Vanilla JavaScript** (single-file architecture in `index.html`)
+- **MediaPipe SelfieSegmentation** — Client-side person foreground/background segmentation (`@mediapipe/selfie_segmentation`)
 - **Three.js (`r128`)** — WebGL `THREE.Points` particle rendering with custom GLSL vertex/fragment dot glow shaders
 - **HTML5 Canvas 2D** — Face cropping, YCbCr skin estimation, geodesic foreground segmentation, local contrast enhancement, and hexagonal stipple sampling
 - **Web Audio API** — Procedural ambient pad and firework sound effects

@@ -33,8 +33,11 @@
     justify-content:center; gap:10px; color:rgba(255,240,230,.75); font-size:14px; text-align:center; padding:20px; }
   .drop .hint b { font-size:40px; line-height:1; color:var(--peach); text-shadow:0 0 18px rgba(255,140,120,.8); }
   .drop canvas { position:absolute; inset:0; width:100%; height:100%; display:none; }
-  .drop img { position:absolute; right:8px; bottom:8px; width:22%; border-radius:8px; display:none;
-    border:1px solid rgba(255,255,255,.25); box-shadow:0 4px 14px rgba(0,0,0,.6); }
+  .drop img { position:absolute; right:8px; bottom:8px; width:22%; aspect-ratio:1/1; object-fit:contain; border-radius:8px; display:none;
+    border:1px solid rgba(255,255,255,.25); box-shadow:0 4px 14px rgba(0,0,0,.6);
+    background-color:rgba(12,8,22,.82);
+    background-image:linear-gradient(45deg,rgba(255,255,255,.06) 25%,transparent 25%),linear-gradient(-45deg,rgba(255,255,255,.06) 25%,transparent 25%),linear-gradient(45deg,transparent 75%,rgba(255,255,255,.06) 75%),linear-gradient(-45deg,transparent 75%,rgba(255,255,255,.06) 75%);
+    background-size:12px 12px; background-position:0 0,0 6px,6px -6px,-6px 0; }
   .drop.has canvas, .drop.has img { display:block; }
   .drop.has .hint { display:none; }
   .drop .change { position:absolute; left:8px; bottom:8px; font-size:11px; padding:4px 8px; border-radius:20px;
@@ -120,6 +123,7 @@
       <label><input type="radio" name="dots" value="fine" checked><b>Fine</b></label>
     </div>
     <div class="toggles">
+      <label class="chip"><input type="checkbox" id="bgRemove" checked> Remove bg</label>
       <label class="chip"><input type="checkbox" id="mask" checked> Focus face</label>
       <label class="chip"><input type="checkbox" id="photoColor" checked> Photo colors</label>
       <label class="chip"><input type="checkbox" id="rec" checked> Record video</label>
@@ -151,6 +155,7 @@
   <a class="pill lime" id="download" hidden>⬇ Download video</a>
 </div>
 
+<script id="segScript" src="https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/selfie_segmentation.js" crossorigin="anonymous" async onload="this.dataset.done='1'" onerror="this.dataset.done='err'"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 'use strict';
@@ -397,8 +402,9 @@ function skinScoreRGB(r, g, b) {
 }
 function portraitFrameFromFace(bx, by, bw, bh, iw, ih, mult) {
   const maxSq = Math.min(iw, ih);
-  const size = clamp(bh * mult, maxSq * 0.36, maxSq);
-  const cx = bx + bw * 0.5, cy = by + bh * 0.52;
+  // Gentle portrait framing: avoid aggressive zoom on non-square or full-body photos
+  const size = clamp(bh * mult, maxSq * 0.72, maxSq);
+  const cx = bx + bw * 0.5, cy = by + bh * 0.85;
   return { x: clamp(cx - size / 2, 0, iw - size), y: clamp(cy - size / 2, 0, ih - size), w: size, h: size };
 }
 function estimateSkinFaceBox(img, iw, ih) {
@@ -483,13 +489,13 @@ async function detectFaceCrop(img, iw, ih) {
         if (faces && faces.length) {
           faces.sort((a, b) => (b.boundingBox.width * b.boundingBox.height) - (a.boundingBox.width * a.boundingBox.height));
           const b = faces[0].boundingBox;
-          return portraitFrameFromFace(b.x, b.y, b.width, b.height, iw, ih, 2.35);
+          return portraitFrameFromFace(b.x, b.y, b.width, b.height, iw, ih, 3.4);
         }
       } catch (e) {}
     }
   }
   const skBox = estimateSkinFaceBox(img, iw, ih);
-  if (skBox) return portraitFrameFromFace(skBox.x, skBox.y, skBox.w, skBox.h, iw, ih, 2.05);
+  if (skBox) return portraitFrameFromFace(skBox.x, skBox.y, skBox.w, skBox.h, iw, ih, 3.2);
   return null;
 }
 function defaultCrop(iw, ih) {
@@ -587,34 +593,120 @@ function estimateForegroundMask(d, lum, skin, w, h) {
   }
   return fg;
 }
-async function processImage(img, useMask) {
+// AI person segmentation via MediaPipe SelfieSegmentation (runs locally in browser, with safe fallback)
+let _seg = null, _segInit = null, _segQueue = Promise.resolve();
+async function waitForSelfieSeg(ms = 1400) {
+  if (window.SelfieSegmentation) return true;
+  const tag = document.getElementById('segScript');
+  if (tag && tag.dataset && tag.dataset.done) return !!window.SelfieSegmentation;
+  const deadline = Date.now() + ms;
+  while (!window.SelfieSegmentation && Date.now() < deadline) {
+    if (tag && tag.dataset && tag.dataset.done) break;
+    await new Promise(r => setTimeout(r, 80));
+  }
+  return !!window.SelfieSegmentation;
+}
+function getSegmenter() {
+  if (_segInit) return _segInit;
+  _segInit = (async () => {
+    if (!(await waitForSelfieSeg())) return null;
+    try {
+      const seg = new window.SelfieSegmentation({
+        locateFile: file => `https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/${file}`
+      });
+      seg.setOptions({ modelSelection: 0 });
+      _seg = seg;
+      return seg;
+    } catch (e) { return null; }
+  })();
+  return _segInit;
+}
+function segmentPersonMask(srcCanvas, w, h) {
+  const run = async () => {
+    const seg = await getSegmenter();
+    if (!seg) return null;
+    return new Promise((resolve) => {
+      let done = false;
+      const finish = val => { if (!done) { done = true; resolve(val); } };
+      const timer = setTimeout(() => finish(null), 6500);
+      seg.onResults(res => {
+        clearTimeout(timer);
+        if (!res || !res.segmentationMask) { finish(null); return; }
+        try {
+          const mc = document.createElement('canvas'); mc.width = w; mc.height = h;
+          const mx = mc.getContext('2d', { willReadFrequently: true });
+          mx.fillStyle = '#000'; mx.fillRect(0, 0, w, h);
+          mx.drawImage(res.segmentationMask, 0, 0, w, h);
+          const md = mx.getImageData(0, 0, w, h).data;
+          const out = new Float32Array(w * h);
+          let sum = 0;
+          for (let i = 0; i < w * h; i++) {
+            const v = smoothstep(0.24, 0.76, md[i * 4] / 255);
+            out[i] = v; sum += v;
+          }
+          const ratio = sum / (w * h);
+          finish(ratio > 0.04 && ratio < 0.97 ? out : null);
+        } catch (e) { finish(null); }
+      });
+      Promise.resolve(seg.send({ image: srcCanvas })).catch(() => { clearTimeout(timer); finish(null); });
+    });
+  };
+  const next = _segQueue.then(run, run);
+  _segQueue = next.catch(() => {});
+  return next;
+}
+async function processImage(img, useMask, useBgRemove = true) {
   const FW = CONFIG.faceW, FH = CONFIG.faceH;
   const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
   const crop = (useMask ? await detectFaceCrop(img, iw, ih) : null) || defaultCrop(iw, ih);
   const cv = document.createElement('canvas'); cv.width = FW; cv.height = FH;
   const cx = cv.getContext('2d', { willReadFrequently: true });
   cx.imageSmoothingEnabled = true; cx.imageSmoothingQuality = 'high';
+  cx.clearRect(0, 0, FW, FH);
   cx.drawImage(img, crop.x, crop.y, crop.w, crop.h, 0, 0, FW, FH);
   const d = cx.getImageData(0, 0, FW, FH).data;
-  const n = FW * FH, g = new Float32Array(n), m = new Float32Array(n);
+  const n = FW * FH, g = new Float32Array(n), m = new Float32Array(n), alphaIn = new Float32Array(n);
   const cr = new Float32Array(n), cg = new Float32Array(n), cbArr = new Float32Array(n);
+  let hasAlpha = 0;
   for (let i = 0; i < n; i++) {
-    const r = d[i * 4] / 255, gg = d[i * 4 + 1] / 255, b = d[i * 4 + 2] / 255;
-    cr[i] = r; cg[i] = gg; cbArr[i] = b;
+    const r = d[i * 4] / 255, gg = d[i * 4 + 1] / 255, b = d[i * 4 + 2] / 255, al = d[i * 4 + 3] / 255;
+    cr[i] = r; cg[i] = gg; cbArr[i] = b; alphaIn[i] = al;
+    if (al < 0.96) hasAlpha++;
     g[i] = 0.299 * r + 0.587 * gg + 0.114 * b;
   }
   // Skin map (smoothly handles diverse skin tones)
   let skin = new Float32Array(n), skinSum = 0, maskSum = 0;
   for (let i = 0; i < n; i++) skin[i] = skinScoreRGB(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]);
   skin = boxBlur(skin, FW, FH, 2);
-  // Square frame soft edge + geodesic background isolation when Focus face is enabled
-  const fg = useMask ? estimateForegroundMask(d, g, skin, FW, FH) : null;
+  // Foreground cutout: preserve existing PNG transparency, otherwise run AI segmentation with geodesic fallback
+  let fg = null;
+  if (hasAlpha > n * 0.05) {
+    fg = alphaIn;
+  } else if (useBgRemove) {
+    fg = (await segmentPersonMask(cv, FW, FH)) || estimateForegroundMask(d, g, skin, FW, FH);
+  }
+  // Generate transparent cutout thumbnail URL when background removal is active
+  let cutoutUrl = null;
+  if (fg && typeof document.createElement === 'function') {
+    const cutCv = document.createElement('canvas'); cutCv.width = FW; cutCv.height = FH;
+    const cutCx = cutCv.getContext('2d', { willReadFrequently: true });
+    if (cutCx && cutCx.createImageData) {
+      const outImg = cutCx.createImageData(FW, FH);
+      const od = outImg.data;
+      for (let i = 0; i < n; i++) {
+        od[i * 4] = d[i * 4]; od[i * 4 + 1] = d[i * 4 + 1]; od[i * 4 + 2] = d[i * 4 + 2];
+        od[i * 4 + 3] = Math.round(d[i * 4 + 3] * fg[i]);
+      }
+      cutCx.putImageData(outImg, 0, 0);
+      if (typeof cutCv.toDataURL === 'function') cutoutUrl = cutCv.toDataURL('image/png');
+    }
+  }
   for (let y = 0; y < FH; y++) for (let x = 0; x < FW; x++) {
     const i = y * FW + x;
     const nx = (x + 0.5) / FW - 0.5, ny = (y + 0.5) / FH - 0.5;
     const edgeDist = Math.max(Math.abs(nx) / 0.495, Math.abs(ny) / 0.495);
-    const squareFade = useMask ? smoothstep(1.02, 0.90, edgeDist) : 1;
-    m[i] = fg ? squareFade * fg[i] : squareFade;
+    const squareFade = useMask ? smoothstep(1.02, 0.92, edgeDist) : 1;
+    m[i] = (fg ? squareFade * fg[i] : squareFade) * alphaIn[i];
     skinSum += skin[i] * m[i]; maskSum += m[i];
   }
   if (skinSum < maskSum * 0.04) skin.fill(0.7);
@@ -664,7 +756,7 @@ async function processImage(img, useMask) {
   }
   // Lightly smooth RGB to prevent single-pixel chromatic speckle on dots
   const sr = boxBlur(cr, FW, FH, 1), sg = boxBlur(cg, FW, FH, 1), sb = boxBlur(cbArr, FW, FH, 1);
-  return { base, lum: new Float32Array(base), skin, edge, r: sr, g: sg, b: sb, crop };
+  return { base, lum: new Float32Array(base), skin, edge, r: sr, g: sg, b: sb, crop, cutoutUrl };
 }
 function applyBrightness(proc, brightVal) {
   const gamma = Math.pow(2, -brightVal * 0.55);
@@ -1369,7 +1461,7 @@ function startShow() {
    ===================================================================== */
 const $ = id => document.getElementById(id);
 const ui = $('ui'), drop = $('drop'), fileInput = $('file'), preview = $('preview'), thumb = $('thumb');
-const nameInput = $('name'), brightInput = $('bright'), maskToggle = $('mask'), colorToggle = $('photoColor'), recToggle = $('rec'), sndToggle = $('snd');
+const nameInput = $('name'), brightInput = $('bright'), bgToggle = $('bgRemove'), maskToggle = $('mask'), colorToggle = $('photoColor'), recToggle = $('rec'), sndToggle = $('snd');
 const launchBtn = $('launch'), stats = $('stats'), hud = $('hud'), soundBtn = $('soundBtn');
 const endbar = $('endbar'), replayBtn = $('replay'), newBtn = $('newPhoto'), dlBtn = $('download');
 const state = { img: null, gray: null, formation: null, name: '' };
@@ -1427,7 +1519,10 @@ const rebuildSoon = () => { clearTimeout(rebuildTimer); rebuildTimer = setTimeou
 
 async function useImage(img) {
   state.img = img;
-  state.gray = await processImage(img, maskToggle.checked);
+  if (bgToggle.checked) stats.textContent = 'Removing background…';
+  state.gray = await processImage(img, maskToggle.checked, bgToggle.checked);
+  if (bgToggle.checked && state.gray.cutoutUrl) thumb.src = state.gray.cutoutUrl;
+  else if (thumb.dataset.origUrl) thumb.src = thumb.dataset.origUrl;
   drop.classList.add('has');
   rebuild();
 }
@@ -1436,6 +1531,7 @@ function loadFile(file) {
   if (thumb.dataset.blobUrl) URL.revokeObjectURL(thumb.dataset.blobUrl);
   const url = URL.createObjectURL(file), img = new Image();
   thumb.dataset.blobUrl = url;
+  thumb.dataset.origUrl = url;
   img.onload = () => { thumb.src = url; useImage(img); };
   img.src = url;
 }
@@ -1446,7 +1542,8 @@ fileInput.addEventListener('change', e => loadFile(e.target.files[0]));
 drop.addEventListener('drop', e => loadFile(e.dataTransfer.files[0]));
 nameInput.addEventListener('input', rebuildSoon);
 brightInput.addEventListener('input', rebuildSoon);
-maskToggle.addEventListener('change', async () => { if (state.img) { state.gray = await processImage(state.img, maskToggle.checked); rebuild(); } });
+bgToggle.addEventListener('change', () => { if (state.img) useImage(state.img); });
+maskToggle.addEventListener('change', () => { if (state.img) useImage(state.img); });
 colorToggle.addEventListener('change', rebuild);
 nameInput.addEventListener('keydown', e => { if (e.key === 'Enter' && !launchBtn.disabled) launchBtn.click(); });
 
