@@ -8,19 +8,21 @@
   :root { --lime:#b6ff3b; --peach:#ffb59e; --pale:#fff0e6; --bg:#05030a; }
   * { box-sizing:border-box; margin:0; padding:0; }
   html, body { height:100%; background:var(--bg); color:#fff; overflow:hidden;
+    touch-action:manipulation; -webkit-tap-highlight-color:transparent;
     font-family:"Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif; }
   #stage { position:fixed; inset:0; z-index:0; }
   #stage canvas { display:block; width:100%; height:100%; }
 
   /* ---------- input screen ---------- */
   #ui { position:fixed; inset:0; z-index:5; display:flex; align-items:flex-start; justify-content:center;
-    padding:18px; overflow:auto; transition:opacity .6s ease;
+    padding:max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+    overflow:auto; -webkit-overflow-scrolling:touch; transition:opacity .6s ease;
     background:
       radial-gradient(ellipse 120% 40% at 50% 112%, rgba(194,24,91,.55), transparent 60%),
       radial-gradient(ellipse 140% 50% at 50% 120%, rgba(91,26,143,.6), transparent 70%),
       var(--bg); }
   #ui.hidden { opacity:0; pointer-events:none; }
-  .card { width:min(380px,100%); display:flex; flex-direction:column; gap:12px; margin:auto; }
+  .card { width:min(390px,100%); display:flex; flex-direction:column; gap:11px; margin:auto; }
   .card h1 { font-family:"Arial Black","Segoe UI Black","Helvetica Neue",Arial,sans-serif; font-weight:900;
     font-size:30px; letter-spacing:.5px; transform:scaleX(1.08); transform-origin:left; line-height:1.05; }
   .card .sub { color:var(--lime); font-weight:700; font-size:14px; margin-top:-6px; }
@@ -95,6 +97,20 @@
     color:#fff; font-size:13px; font-weight:600; opacity:0; pointer-events:none; transition:opacity .3s, transform .3s;
     max-width:92vw; text-align:center; }
   #toast.show { opacity:1; transform:translate(-50%,0); }
+
+  @media (max-width: 480px) {
+    #ui { padding:max(10px, env(safe-area-inset-top)) 12px max(14px, env(safe-area-inset-bottom)); }
+    .card { gap:9px; }
+    .card h1 { font-size:25px; transform:scaleX(1.04); }
+    .card .sub { font-size:13px; margin-top:-4px; }
+    .drop { max-height:min(39dvh, 300px); border-radius:14px; }
+    .field { padding:11px 12px; letter-spacing:2px; }
+    .chip { font-size:11.5px; padding:6px 10px; }
+    .seg b { padding:7px 0; }
+    #launch { padding:13px; font-size:15px; }
+    .pill { padding:9px 14px; font-size:13px; }
+    .dev-badge { font-size:12px; padding:7px 14px; }
+  }
 </style>
 </head>
 <body>
@@ -127,7 +143,7 @@
       <label class="chip"><input type="checkbox" id="mask" checked> Focus face</label>
       <label class="chip"><input type="checkbox" id="photoColor" checked> Photo colors</label>
       <label class="chip"><input type="checkbox" id="rec" checked> Record video</label>
-      <label class="chip"><input type="checkbox" id="snd"> Sound</label>
+      <label class="chip"><input type="checkbox" id="snd" checked> Sound</label>
     </div>
     <div id="stats"></div>
     <button id="launch" disabled>Launch Show</button>
@@ -174,12 +190,12 @@ const CONFIG = {
   threshold: 0.22,                    // brightness needed to place a drone
   dither: 0.12,                       // gentle ordered-dither strength (suppressed on facial edges)
   edgeBlend: 0.35,                    // local contrast + unsharp enhancement mix
-  nameTilt: -15,                      // degrees
-  nameDotsPerCap: 13,                // drones per letter height
+  nameTilt: -5,                       // gentle signature tilt (degrees)
+  nameDotsPerCap: 11,                // drones per letter height along thinned stroke
   dotSize: 1.48,                      // sprite size relative to dot spacing
   glow: 0.18,                         // soft halo strength around every dot
   fov: 50, camDist: 100,
-  colors: { core:'#ffb59e', shadow:'#d97c63', skin:'#ffb596', highlight:'#fff2e6', name:'#ff9c66' },
+  colors: { core:'#ffb59e', shadow:'#d97c63', skin:'#ffb596', highlight:'#fff2e6', name:'#ffb07a' },
   fireworkColors: ['#ff4fa3', '#ff3dd8', '#7dff6a', '#ffd54a', '#5ff4ff'],
   ringColors: ['#ff4fa3', '#7dff6a', '#ffd54a'],
   captions: [
@@ -306,17 +322,31 @@ function drawCaption(cv, w, h, cap) {
   g.clearRect(0, 0, w, h);
   if (!cap) return;
   const [title, sub] = cap;
-  const ts = Math.min(w * 0.1, h * 0.058), y = h * 0.095, sx = 1.12;
+  const sx = 1.08;
+  let ts = Math.min(w * 0.095, h * 0.056);
   g.textBaseline = 'alphabetic'; g.textAlign = 'center';
   g.font = `900 ${ts}px "Arial Black","Segoe UI Black","Helvetica Neue",Arial,sans-serif`;
+  const rawW = g.measureText(title).width * sx;
+  if (rawW > w * 0.88) {
+    ts *= (w * 0.88) / rawW;
+    g.font = `900 ${ts}px "Arial Black","Segoe UI Black","Helvetica Neue",Arial,sans-serif`;
+  }
   const tw = g.measureText(title).width * sx;
+  const y = Math.max(ts * 1.45, h * 0.09);
   g.save(); g.translate(w / 2, y); g.scale(sx, 1);
   g.shadowColor = 'rgba(255,255,255,0.35)'; g.shadowBlur = ts * 0.25;
   g.fillStyle = '#ffffff'; g.fillText(title, 0, 0); g.restore();
-  g.font = `800 ${ts * 0.4}px "Segoe UI","Helvetica Neue",Arial,sans-serif`;
+  let subS = ts * 0.42;
+  g.font = `800 ${subS}px "Segoe UI","Helvetica Neue",Arial,sans-serif`;
+  const subW = g.measureText(sub).width;
+  if (subW > w * 0.88) {
+    subS *= (w * 0.88) / subW;
+    g.font = `800 ${subS}px "Segoe UI","Helvetica Neue",Arial,sans-serif`;
+  }
+  const subX = Math.min(w * 0.94, Math.max(subW + w * 0.06, w / 2 + tw / 2 - ts * 0.08));
   g.textAlign = 'right'; g.fillStyle = '#b6ff3b';
   g.shadowColor = 'rgba(182,255,59,0.5)'; g.shadowBlur = ts * 0.15;
-  g.fillText(sub, w / 2 + tw / 2 - ts * 0.1, y + ts * 0.62);
+  g.fillText(sub, subX, y + ts * 0.62);
 }
 
 /* ---------- shared glowing-dot shader ---------- */
@@ -793,13 +823,40 @@ function sampleGrid(proc, s, T, excl, out) {
 }
 
 /* =====================================================================
-   TEXT SAMPLER  (name -> evenly spaced dots along thin letter strokes)
+   TEXT SAMPLER  (name -> single-file skeleton dots along crisp strokes)
    ===================================================================== */
+function thinBinary(bin, W, H) {
+  const del = new Uint8Array(W * H);
+  let changed = true, iter = 0;
+  while (changed && iter++ < 12) {
+    changed = false;
+    for (let step = 0; step < 2; step++) {
+      del.fill(0);
+      for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+        const i = y * W + x;
+        if (!bin[i]) continue;
+        const p2 = bin[i - W], p3 = bin[i - W + 1], p4 = bin[i + 1], p5 = bin[i + W + 1];
+        const p6 = bin[i + W], p7 = bin[i + W - 1], p8 = bin[i - 1], p9 = bin[i - W - 1];
+        const B = p2 + p3 + p4 + p5 + p6 + p7 + p8 + p9;
+        if (B < 2 || B > 6) continue;
+        const A = (!p2 && p3) + (!p3 && p4) + (!p4 && p5) + (!p5 && p6) +
+                  (!p6 && p7) + (!p7 && p8) + (!p8 && p9) + (!p9 && p2);
+        if (A !== 1) continue;
+        const ok = step === 0
+          ? (p2 * p4 * p6 === 0 && p4 * p6 * p8 === 0)
+          : (p2 * p4 * p8 === 0 && p2 * p6 * p8 === 0);
+        if (ok) { del[i] = 1; changed = true; }
+      }
+      for (let i = 0; i < W * H; i++) if (del[i]) bin[i] = 0;
+    }
+  }
+  return bin;
+}
 function sampleName(name) {
   const text = (name || '').trim().toUpperCase();
   if (!text) return { pts: [], count: 0, spacing: 0.012 };
-  const fs = 80, sx = 0.95, track = fs * 0.1;
-  const font = `400 ${fs}px Bahnschrift,"DIN Condensed","Roboto Condensed","Arial Narrow","Helvetica Neue",Arial,sans-serif`;
+  const fs = 72, sx = 0.92, track = fs * 0.16;
+  const font = `500 ${fs}px Bahnschrift,"DIN Condensed","Roboto Condensed","Segoe UI","Helvetica Neue",Arial,sans-serif`;
   let cv = document.createElement('canvas'), g = cv.getContext('2d');
   g.font = font;
   const chars = [...text], ws = chars.map(ch => g.measureText(ch).width * sx);
@@ -812,10 +869,13 @@ function sampleName(name) {
   let x = pad;
   chars.forEach((ch, i) => { g.save(); g.translate(x, base); g.scale(sx, 1); g.fillText(ch, 0, 0); g.restore(); x += ws[i] + track; });
   const data = g.getImageData(0, 0, cv.width, cv.height).data, W = cv.width, H = cv.height;
-  // greedy Poisson-disc pick: one dot per `r` pixels along the strokes
-  const r = capPx / CONFIG.nameDotsPerCap, r2 = r * r * 0.94, grid = new Map(), acc = [];
+  const bin = new Uint8Array(W * H);
+  for (let i = 0; i < W * H; i++) if (data[i * 4 + 3] >= 135) bin[i] = 1;
+  thinBinary(bin, W, H);
+  // Sample uniformly along the 1px letter skeleton so strokes never clump or double up
+  const r = capPx / CONFIG.nameDotsPerCap, r2 = r * r * 0.90, grid = new Map(), acc = [];
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    if (data[(y * W + x) * 4 + 3] < 150) continue;
+    if (!bin[y * W + x]) continue;
     const gx = Math.floor(x / r), gy = Math.floor(y / r);
     let ok = true;
     for (let j = -1; j <= 1 && ok; j++) for (let i = -1; i <= 1 && ok; i++) {
@@ -826,12 +886,12 @@ function sampleName(name) {
     const key = gx * 65536 + gy; if (!grid.has(key)) grid.set(key, []);
     grid.get(key).push(x, y); acc.push(x, y);
   }
-  // place under the face, tilted
-  const capU = 0.17, maxW = 0.95;
+  // Place cleanly below the square portrait with subtle signature tilt
+  const capU = 0.145, maxW = 0.88;
   let upp = capU / capPx; if (tw * upp > maxW) upp = maxW / tw;
   const cxp = pad + tw / 2, cyp = base - capPx / 2;
   const a = THREE.MathUtils.degToRad(CONFIG.nameTilt), ca = Math.cos(a), sa = Math.sin(a);
-  const ox = 0, oy = -CONFIG.faceH / CONFIG.faceW / 2 - capU * 0.3;
+  const ox = 0, oy = -CONFIG.faceH / CONFIG.faceW / 2 - capU * 0.88;
   const pts = [];
   for (let i = 0; i < acc.length; i += 2) {
     const lx = (acc[i] - cxp) * upp, ly = -(acc[i + 1] - cyp) * upp;
@@ -932,7 +992,7 @@ function computeLayout(F) {
   const midY = (top + bottom) / 2;
   return {
     k, ox: -(bb.minX + bb.maxX) / 2 * k, oy: midY - (bb.minY + bb.maxY) / 2 * k,
-    scx: 0, scy: midY + availH * 0.04, sphereR: Math.min(W * 0.36, availH * 0.36),
+    scx: 0, scy: midY + availH * 0.04, sphereR: Math.min(W * 0.42, availH * 0.36),
     dotWorld: (F ? F.spacing : 0.012) * k * CONFIG.dotSize
   };
 }
@@ -1215,40 +1275,134 @@ const flare = (() => {
 })();
 
 /* =====================================================================
-   SOUND  (optional ambient hum + firework pops; off by default)
+   SOUND  (cinematic chord pad + celesta arpeggio + stereo delay + fireworks)
    ===================================================================== */
 const Sound = {
-  ctx: null, master: null, dest: null, on: false,
+  ctx: null, master: null, dest: null, fxBus: null, padFilter: null, padOscs: [],
+  on: false, seqTimer: 0, stepIdx: 0,
+  chords: [
+    { pad: [130.81, 196.00, 246.94, 293.66, 329.63], arp: [523.25, 659.25, 783.99, 987.77, 1174.66, 987.77, 783.99, 659.25] }, // Cmaj9
+    { pad: [110.00, 164.81, 220.00, 246.94, 261.63], arp: [440.00, 523.25, 659.25, 987.77, 1046.50, 987.77, 659.25, 523.25] }, // Am9
+    { pad: [87.31, 174.61, 220.00, 261.63, 329.63],  arp: [523.25, 659.25, 698.46, 880.00, 1046.50, 880.00, 698.46, 659.25] }, // Fmaj9
+    { pad: [98.00, 196.00, 246.94, 293.66, 329.63],  arp: [587.33, 659.25, 783.99, 987.77, 1174.66, 987.77, 783.99, 659.25] }  // G6
+  ],
   init() {
     if (this.ctx) return;
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
     const ctx = this.ctx = new AC();
     this.master = ctx.createGain(); this.master.gain.value = 0;
-    this.master.connect(ctx.destination);
-    if (ctx.createMediaStreamDestination) { this.dest = ctx.createMediaStreamDestination(); this.master.connect(this.dest); }
-    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 520; lp.Q.value = 3;
-    const pad = ctx.createGain(); pad.gain.value = 0.13; lp.connect(pad); pad.connect(this.master);
-    [[55, 'sawtooth', 0.35], [82.4, 'triangle', 0.5], [110.6, 'sine', 0.5], [164.8, 'sine', 0.18]].forEach(([f, type, v]) => {
-      const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; o.frequency.value = f; o.detune.value = rand(-8, 8);
-      g.gain.value = v; o.connect(g); g.connect(lp); o.start();
+    const comp = ctx.createDynamicsCompressor ? ctx.createDynamicsCompressor() : null;
+    if (comp) {
+      comp.threshold.value = -16; comp.knee.value = 18; comp.ratio.value = 4;
+      this.master.connect(comp); comp.connect(ctx.destination);
+      if (ctx.createMediaStreamDestination) { this.dest = ctx.createMediaStreamDestination(); comp.connect(this.dest); }
+    } else {
+      this.master.connect(ctx.destination);
+      if (ctx.createMediaStreamDestination) { this.dest = ctx.createMediaStreamDestination(); this.master.connect(this.dest); }
+    }
+    // Lush stereo ping-pong delay / shimmer tail
+    const dL = ctx.createDelay(1.0), dR = ctx.createDelay(1.0);
+    dL.delayTime.value = 0.34; dR.delayTime.value = 0.49;
+    const fbL = ctx.createGain(), fbR = ctx.createGain(), wet = ctx.createGain(), damp = ctx.createBiquadFilter();
+    fbL.gain.value = 0.34; fbR.gain.value = 0.34; wet.gain.value = 0.32;
+    damp.type = 'lowpass'; damp.frequency.value = 1900;
+    this.fxBus = ctx.createGain(); this.fxBus.gain.value = 1;
+    this.fxBus.connect(dL); dL.connect(dR); dR.connect(damp); damp.connect(fbL); fbL.connect(dL);
+    dL.connect(wet); dR.connect(wet); wet.connect(this.master);
+
+    // Warm evolving string/synth pad
+    const lp = this.padFilter = ctx.createBiquadFilter();
+    lp.type = 'lowpass'; lp.frequency.value = 480; lp.Q.value = 0.9;
+    const padGain = ctx.createGain(); padGain.gain.value = 0.11;
+    lp.connect(padGain); padGain.connect(this.master); padGain.connect(this.fxBus);
+    this.chords[0].pad.forEach((f, idx) => {
+      const o1 = ctx.createOscillator(), o2 = ctx.createOscillator(), g = ctx.createGain();
+      o1.type = idx < 2 ? 'triangle' : 'sine';
+      o2.type = 'sine';
+      o1.frequency.value = f; o2.frequency.value = f;
+      o1.detune.value = -5; o2.detune.value = 5;
+      g.gain.value = idx === 0 ? 0.34 : 0.19;
+      o1.connect(g); o2.connect(g); g.connect(lp);
+      o1.start(); o2.start();
+      this.padOscs.push([o1, o2]);
     });
-    const lfo = ctx.createOscillator(), lg = ctx.createGain(); lfo.frequency.value = 0.08; lg.gain.value = 260;
-    lfo.connect(lg); lg.connect(lp.frequency); lfo.start();
-    const len = ctx.sampleRate * 0.8, buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.5);
+    // Noise buffer for fireworks
+    const len = Math.floor(ctx.sampleRate * 0.9), buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.2);
     this.noise = buf;
+  },
+  playBell(freq, vol = 0.09) {
+    if (!this.on || !this.ctx) return;
+    const c = this.ctx, now = c.currentTime;
+    const o1 = c.createOscillator(), o2 = c.createOscillator(), g = c.createGain();
+    o1.type = 'sine'; o2.type = 'triangle';
+    o1.frequency.setValueAtTime(freq, now);
+    o2.frequency.setValueAtTime(freq * 2, now);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(vol, now + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 1.35);
+    const g2 = c.createGain(); g2.gain.value = 0.22;
+    o1.connect(g); o2.connect(g2); g2.connect(g);
+    g.connect(this.master); g.connect(this.fxBus);
+    o1.start(now); o2.start(now);
+    o1.stop(now + 1.4); o2.stop(now + 1.4);
+  },
+  tickMusic() {
+    if (!this.on || !this.ctx || !show.running) return;
+    const c = this.ctx, now = c.currentTime;
+    const chordIdx = Math.floor(this.stepIdx / 8) % this.chords.length;
+    const ch = this.chords[chordIdx];
+    if (this.stepIdx % 8 === 0) {
+      ch.pad.forEach((f, idx) => {
+        const pair = this.padOscs[idx];
+        if (pair) {
+          pair[0].frequency.setTargetAtTime(f, now, 0.35);
+          pair[1].frequency.setTargetAtTime(f, now, 0.35);
+        }
+      });
+      // Swell filter brighter during morph & finale
+      const openHz = show.t > TL('morphStart') ? 1050 : 540;
+      this.padFilter.frequency.setTargetAtTime(openHz, now, 1.1);
+    }
+    const note = ch.arp[this.stepIdx % ch.arp.length];
+    this.playBell(note, show.t > TL('morphStart') ? 0.085 : 0.065);
+    this.stepIdx++;
+  },
+  startMusic() {
+    this.stepIdx = 0;
+    clearInterval(this.seqTimer);
+    if (this.on) this.tickMusic();
+    this.seqTimer = setInterval(() => this.tickMusic(), 420);
+  },
+  stopMusic() {
+    clearInterval(this.seqTimer); this.seqTimer = 0;
   },
   setOn(on) {
     this.on = on; this.init(); if (!this.ctx) return;
     this.ctx.resume();
-    this.master.gain.setTargetAtTime(on ? 0.6 : 0, this.ctx.currentTime, 0.4);
+    this.master.gain.setTargetAtTime(on ? 0.72 : 0, this.ctx.currentTime, 0.35);
     soundBtn.textContent = on ? '🔊' : '🔇';
+    if (on && show.running && !this.seqTimer) this.startMusic();
   },
   pop() {
     if (!this.on || !this.ctx) return;
-    const c = this.ctx, s = c.createBufferSource(), bp = c.createBiquadFilter(), g = c.createGain();
-    s.buffer = this.noise; bp.type = 'bandpass'; bp.frequency.value = rand(500, 1600); bp.Q.value = 0.8;
-    g.gain.value = rand(0.12, 0.25); s.connect(bp); bp.connect(g); g.connect(this.master); s.start();
+    const c = this.ctx, now = c.currentTime;
+    // Soft deep distant boom
+    const sub = c.createOscillator(), sg = c.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(rand(88, 110), now);
+    sub.frequency.exponentialRampToValueAtTime(34, now + 0.24);
+    sg.gain.setValueAtTime(0.16, now);
+    sg.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+    sub.connect(sg); sg.connect(this.master);
+    sub.start(now); sub.stop(now + 0.3);
+    // Crisp shimmer crackle
+    const s = c.createBufferSource(), bp = c.createBiquadFilter(), g = c.createGain();
+    s.buffer = this.noise; bp.type = 'bandpass'; bp.frequency.value = rand(1200, 3200); bp.Q.value = 0.7;
+    g.gain.setValueAtTime(rand(0.08, 0.15), now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
+    s.connect(bp); bp.connect(g); g.connect(this.master); g.connect(this.fxBus);
+    s.start(now);
   }
 };
 
@@ -1453,6 +1607,7 @@ function startShow() {
   initDrones();
   endbar.classList.remove('show');
   hud.classList.add('show');
+  Sound.startMusic();
   Rec.start();
 }
 
@@ -1560,13 +1715,13 @@ launchBtn.addEventListener('click', async () => {
   ui.classList.add('hidden');
   startShow();
 });
-replayBtn.addEventListener('click', () => { Rec.stop(true); startShow(); });
+replayBtn.addEventListener('click', () => { Rec.stop(true); Sound.setOn(sndToggle.checked); startShow(); });
 dlBtn.addEventListener('click', e => {
   e.preventDefault();
   if (Rec.blob) downloadBlob(Rec.blob, `${fileBase()}.${Rec.ext}`);
 });
 newBtn.addEventListener('click', () => {
-  Rec.stop(true); show.running = false;
+  Rec.stop(true); show.running = false; Sound.stopMusic(); Sound.setOn(false);
   endbar.classList.remove('show'); hud.classList.remove('show');
   if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
   renderer.clear();
