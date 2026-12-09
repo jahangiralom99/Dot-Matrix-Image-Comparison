@@ -9,13 +9,13 @@ A browser-based **3D Drone Light Show & Dot-Matrix Portrait Generator** built in
 ## Features
 
 - **100% Client-Side & Private** — All image processing, WebGL rendering, audio synthesis, and video recording run locally in your browser. Photos never leave your device.
-- **Smart Face Detection & Portrait Framing** — Uses the browser `FaceDetector` API when available, with a pure-JavaScript YCbCr skin-tone and facial-feature contrast fallback (`estimateSkinFaceBox`) to frame the head and shoulders in a 3:4 portrait when **Focus face** is enabled.
+- **Smart Face Detection & Portrait Framing** — Uses the browser `FaceDetector` API when available, with a pure-JavaScript YCbCr skin-tone and facial-feature contrast fallback (`estimateSkinFaceBox`) to frame the head and shoulders in a 1:1 square portrait when **Focus face** is enabled.
 - **Geodesic Background Suppression** — Border-seeded background isolation (`estimateForegroundMask`) removes bright backgrounds (such as grass, sky, or walls) around the subject while protecting facial skin, eyes, hair, and clothing contours.
-- **Accurate Dot-Matrix Portrait Sampling** — Processes images at `240×320` resolution with foreground auto-levels, exposure balancing for shaded faces, multi-scale local contrast + unsharp sharpening, and edge-aware dithering (`sampleGrid`) on a hexagonal grid.
+- **Accurate Dot-Matrix Portrait Sampling** — Processes images at `280×280` square resolution with foreground auto-levels, exposure balancing for shaded faces, multi-scale local contrast + unsharp sharpening, and edge-aware dithering (`sampleGrid`) on a hexagonal grid.
 - **Per-Dot Size, Brightness & Color Shading** — Each drone dot modulates its size, alpha, and color smoothly based on local luminance:
   - **Photo colors** (on by default): Preserves natural skin tones, hair highlights, flowers, and clothing colors.
   - **Classic Warm Drone Mode** (toggle off **Photo colors**): Renders in a balanced warm amber/peach/ivory drone palette.
-- **Drone Density Presets** — Choose between **Big** (`3,400` drones), **Medium** (`5,400` drones, default), and **Fine** (`8,200` drones).
+- **Drone Density Presets** — Choose between **Big** (`3,400` drones), **Medium** (`5,400` drones), and **Fine** (`8,200` drones, default).
 - **Custom Name Formation** — Renders up to 16 uppercase characters below the portrait using Poisson-disc stroke sampling with an automatic exclusion zone so the text stays crisp.
 - **20-Second 3D Drone Show & Fireworks Finale** — Animates drone takeoff with divergence-free flow turbulence, a rotating 3D Fibonacci sphere, smooth morphing into the portrait + name, and synchronized fireworks bursts and rings over a glowing city skyline.
 - **Image & Video Export** — Capture PNG snapshots mid-show or at the end, and record the show to `.mp4` (or `.webm` fallback via `MediaRecorder`).
@@ -42,7 +42,7 @@ A browser-based **3D Drone Light Show & Dot-Matrix Portrait Generator** built in
 - **Darker / Brighter** — Adjusts gamma exposure and sampling threshold in real time.
 - **Dots (`Big` / `Medium` / `Fine`)** — Switches total drone count (`3400` / `5400` / `8200`).
 - **Toggles:**
-  - `Focus face` — Enables automatic face framing, oval mask, and background suppression (uncheck for full-frame images).
+  - `Focus face` — Enables automatic square face framing, soft square edge fade, and background suppression (uncheck for full-frame images).
   - `Photo colors` — Switches between faithful photo RGB colors and warm monochrome drone LEDs.
   - `Record video` — Captures the 3D show canvas into a downloadable video file.
   - `Sound` — Enables Web Audio ambient synth and firework pops.

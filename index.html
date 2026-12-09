@@ -13,7 +13,7 @@
   #stage canvas { display:block; width:100%; height:100%; }
 
   /* ---------- input screen ---------- */
-  #ui { position:fixed; inset:0; z-index:5; display:flex; align-items:center; justify-content:center;
+  #ui { position:fixed; inset:0; z-index:5; display:flex; align-items:flex-start; justify-content:center;
     padding:18px; overflow:auto; transition:opacity .6s ease;
     background:
       radial-gradient(ellipse 120% 40% at 50% 112%, rgba(194,24,91,.55), transparent 60%),
@@ -24,7 +24,7 @@
   .card h1 { font-family:"Arial Black","Segoe UI Black","Helvetica Neue",Arial,sans-serif; font-weight:900;
     font-size:30px; letter-spacing:.5px; transform:scaleX(1.08); transform-origin:left; line-height:1.05; }
   .card .sub { color:var(--lime); font-weight:700; font-size:14px; margin-top:-6px; }
-  .drop { position:relative; display:block; width:100%; aspect-ratio:3/4; max-height:46vh; margin:0 auto;
+  .drop { position:relative; display:block; width:100%; aspect-ratio:1/1; max-height:44vh; margin:0 auto;
     border-radius:18px; border:1.5px dashed rgba(255,181,158,.45); background:rgba(255,255,255,.03);
     cursor:pointer; overflow:hidden; transition:border-color .2s, background .2s; }
   .drop:hover, .drop.drag { border-color:var(--peach); background:rgba(255,181,158,.07); }
@@ -116,8 +116,8 @@
     <div class="seg" id="dotSize">
       <span>Dots</span>
       <label><input type="radio" name="dots" value="big"><b>Big</b></label>
-      <label><input type="radio" name="dots" value="medium" checked><b>Medium</b></label>
-      <label><input type="radio" name="dots" value="fine"><b>Fine</b></label>
+      <label><input type="radio" name="dots" value="medium"><b>Medium</b></label>
+      <label><input type="radio" name="dots" value="fine" checked><b>Fine</b></label>
     </div>
     <div class="toggles">
       <label class="chip"><input type="checkbox" id="mask" checked> Focus face</label>
@@ -160,12 +160,12 @@
 const CONFIG = {
   // drone count per "dot size" choice: fewer drones = bigger, bolder dots
   dronePresets: { big: 3400, medium: 5400, fine: 8200 },
-  defaultPreset: 'medium',
+  defaultPreset: 'fine',
   duration: 20,                       // total show length in seconds; the timeline below scales with it
   timeline: {                         // authored for a 20 s show
     introEnd: 1.5, takeoffEnd: 5.0, loosen: 8.5, morphStart: 9.2, morphEnd: 12.0, fireworks: 11.4, end: 20.0
   },
-  faceW: 240, faceH: 320,             // sampling resolution of the portrait (3:4)
+  faceW: 280, faceH: 280,             // sampling resolution of the portrait (1:1 square)
   threshold: 0.22,                    // brightness needed to place a drone
   dither: 0.12,                       // gentle ordered-dither strength (suppressed on facial edges)
   edgeBlend: 0.35,                    // local contrast + unsharp enhancement mix
@@ -396,12 +396,10 @@ function skinScoreRGB(r, g, b) {
   return smoothstep(1.25, 0.6, dc) * smoothstep(24, 60, y);
 }
 function portraitFrameFromFace(bx, by, bw, bh, iw, ih, mult) {
-  let h = clamp(bh * mult, ih * 0.34, ih);
-  let w = h * 0.75;
-  if (w > iw) { w = iw; h = w / 0.75; }
-  if (h > ih) { h = ih; w = h * 0.75; }
-  const cx = bx + bw * 0.5, cy = by + bh * 0.48;
-  return { x: clamp(cx - w / 2, 0, iw - w), y: clamp(cy - h / 2, 0, ih - h), w, h };
+  const maxSq = Math.min(iw, ih);
+  const size = clamp(bh * mult, maxSq * 0.36, maxSq);
+  const cx = bx + bw * 0.5, cy = by + bh * 0.52;
+  return { x: clamp(cx - size / 2, 0, iw - size), y: clamp(cy - size / 2, 0, ih - size), w: size, h: size };
 }
 function estimateSkinFaceBox(img, iw, ih) {
   const maxS = 144, sc = Math.min(1, maxS / Math.max(iw, ih));
@@ -495,9 +493,8 @@ async function detectFaceCrop(img, iw, ih) {
   return null;
 }
 function defaultCrop(iw, ih) {
-  const a = 3 / 4;
-  if (iw / ih > a) { const w = ih * a; return { x: (iw - w) / 2, y: 0, w, h: ih }; }
-  const h = iw / a; return { x: 0, y: (ih - h) * 0.22, w: iw, h };
+  const s = Math.min(iw, ih);
+  return { x: (iw - s) / 2, y: (ih - s) * 0.22, w: s, h: s };
 }
 function boxBlur(src, w, h, r) {
   const tmp = new Float32Array(w * h), out = new Float32Array(w * h), n = 2 * r + 1;
@@ -526,7 +523,7 @@ function estimateForegroundMask(d, lum, skin, w, h) {
   };
   const stepX = Math.max(2, Math.floor(w / 24)), stepY = Math.max(2, Math.floor(h / 24));
   for (let x = 0; x < w; x += stepX) { addSeed(x, 2); addSeed(x, 6); }
-  for (let y = 0; y < Math.floor(h * 0.85); y += stepY) {
+  for (let y = 0; y < Math.floor(h * 0.92); y += stepY) {
     addSeed(2, y); addSeed(6, y); addSeed(w - 3, y); addSeed(w - 7, y);
   }
   if (seeds.length < 6) return fg;
@@ -554,17 +551,17 @@ function estimateForegroundMask(d, lum, skin, w, h) {
   const bgProb = new Float32Array(n);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const i = y * w + x;
-    if ((y < 5 || x < 5 || x >= w - 5) && y < h * 0.85 && skin[i] < 0.25 && bgDist[i] < 0.24) bgProb[i] = 1;
+    if ((y < 5 || x < 5 || x >= w - 5) && y < h * 0.92 && skin[i] < 0.25 && bgDist[i] < 0.24) bgProb[i] = 1;
   }
   const prop = (x, y, nx, ny) => {
     const i = y * w + x, j = ny * w + nx;
-    const match = smoothstep(0.36, 0.14, bgDist[j]);
-    const barrier = 1 - smoothstep(0.18, 0.52, Math.max(edgeBarrier[i], edgeBarrier[j]));
+    const match = smoothstep(0.38, 0.14, bgDist[j]);
+    const barrier = 1 - smoothstep(0.24, 0.60, Math.max(edgeBarrier[i], edgeBarrier[j]));
     const protect = 1 - clamp(skin[j] * 1.6, 0, 1);
-    const cand = bgProb[i] * 0.992 * match * (0.15 + 0.85 * barrier) * protect;
+    const cand = bgProb[i] * 0.994 * match * (0.20 + 0.80 * barrier) * protect;
     if (cand > bgProb[j]) bgProb[j] = cand;
   };
-  for (let pass = 0; pass < 3; pass++) {
+  for (let pass = 0; pass < 4; pass++) {
     for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
       prop(x - 1, y, x, y); prop(x, y - 1, x, y);
     }
@@ -610,14 +607,14 @@ async function processImage(img, useMask) {
   let skin = new Float32Array(n), skinSum = 0, maskSum = 0;
   for (let i = 0; i < n; i++) skin[i] = skinScoreRGB(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]);
   skin = boxBlur(skin, FW, FH, 2);
-  // Soft oval focus + geodesic background isolation when Focus face is enabled
+  // Square frame soft edge + geodesic background isolation when Focus face is enabled
   const fg = useMask ? estimateForegroundMask(d, g, skin, FW, FH) : null;
   for (let y = 0; y < FH; y++) for (let x = 0; x < FW; x++) {
     const i = y * FW + x;
-    const nx = (x + 0.5) / FW - 0.5, ny = (y + 0.5) / FH - 0.47;
-    const dd = Math.hypot(nx / 0.49, ny / 0.53);
-    const oval = useMask ? smoothstep(1.03, 0.80, dd) : 1;
-    m[i] = fg ? oval * fg[i] : oval;
+    const nx = (x + 0.5) / FW - 0.5, ny = (y + 0.5) / FH - 0.5;
+    const edgeDist = Math.max(Math.abs(nx) / 0.495, Math.abs(ny) / 0.495);
+    const squareFade = useMask ? smoothstep(1.02, 0.90, edgeDist) : 1;
+    m[i] = fg ? squareFade * fg[i] : squareFade;
     skinSum += skin[i] * m[i]; maskSum += m[i];
   }
   if (skinSum < maskSum * 0.04) skin.fill(0.7);
