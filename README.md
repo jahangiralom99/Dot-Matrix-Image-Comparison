@@ -80,3 +80,9 @@ You can test the renderer immediately without uploading a photo using URL query 
 - **Web Audio API** — Procedural ambient pad and firework sound effects
 - **MediaRecorder API** — 60 fps canvas video capture (`.mp4` / `.webm`)
 - **Vercel** — Static hosting & continuous deployment from `main`
+
+---
+
+<p align="center">
+  Developed by <a href="https://github.com/jahangiralom99"><strong>Jahangir Alam</strong></a>
+</p>
