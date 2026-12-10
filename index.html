@@ -231,9 +231,10 @@ const NAMEC = hexRGB(CONFIG.colors.name).map(v => v * 1.25);   // name: slightly
 /* =====================================================================
    SCENE
    ===================================================================== */
+const isMobileDevice = () => /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '') || Math.min(window.innerWidth, window.innerHeight) < 640;
 const stage = document.getElementById('stage');
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobileDevice() ? 1.5 : 2));
 renderer.autoClear = false;
 renderer.setClearColor(0x05030a, 1);
 stage.appendChild(renderer.domElement);
@@ -1416,73 +1417,102 @@ const fileBase = () => `drone-show-${(state.name || 'selfie').toLowerCase().repl
 const capCanvas = document.createElement('canvas');
 const capCtx = capCanvas.getContext('2d');
 function captureSize() {
-  const w = view.cssW * (window.devicePixelRatio || 1), h = view.cssH * (window.devicePixelRatio || 1);
-  const s = Math.min(1, 1920 / Math.max(w, h));
+  const dpr = Math.min(window.devicePixelRatio || 1, isMobileDevice() ? 2 : 2);
+  const w = view.cssW * dpr, h = view.cssH * dpr;
+  const maxDim = isMobileDevice() ? 960 : 1920;
+  const s = Math.min(1, maxDim / Math.max(w, h));
   return [Math.max(2, Math.round(w * s / 2) * 2), Math.max(2, Math.round(h * s / 2) * 2)];
 }
-// High-profile level 5.1 first (handles 1920 px in both orientations), then simpler variants.
-const MP4_MIMES = [
-  'video/mp4;codecs=avc1.640033,mp4a.40.2', 'video/mp4;codecs=avc1.640033,opus', 'video/mp4;codecs=avc1.640033',
-  'video/mp4;codecs=avc1.4d0033,mp4a.40.2', 'video/mp4;codecs=avc1.4d0033',
-  'video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4;codecs=avc1', 'video/mp4'
+// Standard Main/Baseline H.264 profiles first for broad mobile hardware compatibility, then High Profile 5.1.
+const MP4_AUDIO_MIMES = [
+  'video/mp4;codecs=avc1.4d002a,mp4a.40.2', 'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+  'video/mp4;codecs=avc1.640033,mp4a.40.2', 'video/mp4;codecs=avc1.640033,opus',
+  'video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4'
 ];
-const WEBM_MIMES = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+const MP4_VIDEO_MIMES = [
+  'video/mp4;codecs=avc1.4d002a', 'video/mp4;codecs=avc1.42E01E',
+  'video/mp4;codecs=avc1.4d0033', 'video/mp4;codecs=avc1.640033',
+  'video/mp4;codecs=avc1', 'video/mp4'
+];
+const WEBM_AUDIO_MIMES = ['video/webm;codecs=vp8,opus', 'video/webm;codecs=vp9,opus', 'video/webm'];
+const WEBM_VIDEO_MIMES = ['video/webm;codecs=vp8', 'video/webm;codecs=vp9', 'video/webm'];
 
 const Rec = {
-  mr: null, chunks: [], url: null, active: false, mime: null, probing: null,
-  // "isTypeSupported" can say yes and the encoder can still produce nothing, so each
-  // candidate is tested with a short real recording at the real size before the show.
-  probe() {
-    if (this.mime !== null) return Promise.resolve(this.mime);
+  mr: null, chunks: [], url: null, active: false, mimeVideo: null, mimeAudio: null, probing: null,
+  // Test candidates with a real short capture at target size so broken hardware encoders are skipped.
+  probe(needAudio = false) {
+    if (needAudio && this.mimeAudio !== null) return Promise.resolve(this.mimeAudio);
+    if (!needAudio && this.mimeVideo !== null) return Promise.resolve(this.mimeVideo);
     if (this.probing) return this.probing;
-    const tryOne = (mime, w, h) => new Promise(resolve => {
+    const tryOne = (mime, w, h, withAudio) => new Promise(resolve => {
       let done = false;
       const res = ok => { if (!done) { done = true; resolve(ok); } };
-      setTimeout(() => res(false), 2500);        // a stalled encoder must never block the launch
+      setTimeout(() => res(false), 2600);
       try {
         const c = document.createElement('canvas'); c.width = w; c.height = h;
         const g = c.getContext('2d'); let f = 0, bytes = 0, failed = false;
         const draw = () => { g.fillStyle = `hsl(${(f++ * 37) % 360},70%,${30 + (f % 5) * 8}%)`; g.fillRect(0, 0, w, h); };
         draw(); const iv = setInterval(draw, 33);
         const stream = c.captureStream(30);
-        if (Sound.dest && mime.includes(',')) Sound.dest.stream.getAudioTracks().forEach(tr => stream.addTrack(tr));
-        const mr = new MediaRecorder(stream, { mimeType: mime });
+        if (withAudio && Sound.dest && mime.includes(',')) Sound.dest.stream.getAudioTracks().forEach(tr => stream.addTrack(tr));
+        const mr = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: isMobileDevice() ? 4500000 : 12000000 });
         mr.ondataavailable = e => { bytes += e.data ? e.data.size : 0; };
         mr.onerror = () => { failed = true; };
-        mr.onstop = () => { clearInterval(iv); stream.getVideoTracks().forEach(t => t.stop()); res(!failed && bytes > 0); };
-        mr.start(200);
-        setTimeout(() => { try { mr.state !== 'inactive' && mr.stop(); } catch (e) { clearInterval(iv); res(false); } }, 900);
+        mr.onstop = () => { clearInterval(iv); stream.getVideoTracks().forEach(t => t.stop()); res(!failed && bytes > 1500); };
+        if (mime.startsWith('video/mp4')) mr.start(); else mr.start(300);
+        setTimeout(() => { try { mr.state !== 'inactive' && mr.stop(); } catch (e) { clearInterval(iv); res(false); } }, 950);
       } catch (e) { res(false); }
     });
-    this.probing = (async () => {
-      if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) return (this.mime = '');
-      const [w, h] = captureSize();
+    const pick = async (list, w, h, withAudio) => {
       const t0 = performance.now();
-      for (const m of [...MP4_MIMES, ...WEBM_MIMES]) {
+      for (const m of list) {
         if (!MediaRecorder.isTypeSupported(m)) continue;
-        if (await tryOne(m, w, h)) return (this.mime = m);
-        if (performance.now() - t0 > 6000) break;   // give up quickly; the show still runs
+        if (await tryOne(m, w, h, withAudio)) return m;
+        if (performance.now() - t0 > 5500) break;
       }
-      // nothing verified: fall back to the first supported type rather than not recording at all
-      return (this.mime = [...MP4_MIMES, ...WEBM_MIMES].find(m => MediaRecorder.isTypeSupported(m)) || '');
+      return list.find(m => MediaRecorder.isTypeSupported(m)) || '';
+    };
+    this.probing = (async () => {
+      try {
+        if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) {
+          this.mimeVideo = this.mimeAudio = '';
+          return '';
+        }
+        const [w, h] = captureSize();
+        const mob = isMobileDevice();
+        // On mobile WebM VP8/MP4 baseline handles long recordings reliably; keep MP4 first with WebM fallback
+        const vList = mob ? [...MP4_VIDEO_MIMES, ...WEBM_VIDEO_MIMES] : [...MP4_VIDEO_MIMES, ...WEBM_VIDEO_MIMES];
+        const aList = mob ? [...MP4_AUDIO_MIMES, ...WEBM_AUDIO_MIMES] : [...MP4_AUDIO_MIMES, ...WEBM_AUDIO_MIMES];
+        if (this.mimeVideo === null) this.mimeVideo = await pick(vList, w, h, false);
+        if (needAudio && this.mimeAudio === null) this.mimeAudio = await pick(aList, w, h, true);
+        return needAudio ? (this.mimeAudio || this.mimeVideo) : this.mimeVideo;
+      } finally { this.probing = null; }
     })();
     return this.probing;
   },
   start() {
     this.stop(true);
     dlBtn.hidden = true;
-    if (!recToggle.checked || !this.mime) {
-      if (recToggle.checked && this.mime === '') toast('This browser cannot record video. Use the 📷 button to save images.');
+    const withAudio = !!(Sound.on && Sound.dest && Sound.ctx && Sound.ctx.state === 'running');
+    const mime = withAudio ? (this.mimeAudio || this.mimeVideo) : (this.mimeVideo || this.mimeAudio);
+    if (!recToggle.checked || !mime) {
+      if (recToggle.checked && mime === '') toast('This browser cannot record video. Use the 📷 button to save images.');
       return;
     }
     try {
+      const mob = isMobileDevice();
       const [w, h] = captureSize();
       capCanvas.width = w; capCanvas.height = h;
+      capCtx.imageSmoothingEnabled = true;
       capCtx.fillStyle = '#05030a'; capCtx.fillRect(0, 0, w, h);
-      const stream = capCanvas.captureStream(60);
-      if (Sound.dest && this.mime.includes(',')) Sound.dest.stream.getAudioTracks().forEach(tr => stream.addTrack(tr));
-      const mime = this.mime, isMp4 = mime.startsWith('video/mp4');
-      const mr = this.mr = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 14e6 });
+      const fps = mob ? 30 : 60;
+      const bps = mob ? 4500000 : 12000000;
+      const stream = capCanvas.captureStream(fps);
+      if (withAudio && Sound.dest && mime.includes(',')) {
+        Sound.dest.stream.getAudioTracks().forEach(tr => stream.addTrack(tr));
+      }
+      const isMp4 = mime.startsWith('video/mp4');
+      const mr = this.mr = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: bps });
       this.chunks = []; this.active = true;
       mr.ondataavailable = e => { if (e.data && e.data.size) this.chunks.push(e.data); };
       mr.onerror = e => { console.warn('Recorder error', e.error || e); toast('Video recording failed. Try Replay, or use 📷 to save an image.'); };
@@ -1494,12 +1524,14 @@ const Rec = {
         this.blob = new Blob(this.chunks, { type: isMp4 ? 'video/mp4' : 'video/webm' });
         this.url = URL.createObjectURL(this.blob);
         this.ext = isMp4 ? 'mp4' : 'webm';
-        dlBtn.textContent = isMp4 ? '⬇ Download MP4' : '⬇ Download video (WebM)';
+        const mb = (this.blob.size / (1024 * 1024)).toFixed(1);
+        dlBtn.textContent = isMp4 ? `⬇ Download MP4 (${mb} MB)` : `⬇ Download video (${mb} MB)`;
         dlBtn.title = isMp4 ? '' : 'This browser cannot record MP4. Use Chrome, Edge or Safari for MP4.';
         dlBtn.hidden = false;
-        toast(isMp4 ? 'MP4 video ready ✓' : 'Video ready (this browser only records WebM)');
+        toast(isMp4 ? `Full MP4 video ready ✓ (${mb} MB)` : `Video ready ✓ (${mb} MB)`);
       };
-      mr.start(500);
+      // Call start() without timeslice for MP4 so mobile browsers write a single valid full-duration moov header
+      if (isMp4) mr.start(); else mr.start(1000);
     } catch (e) { console.warn('Recording unavailable', e); this.mr = null; this.active = false; toast('Video recording is not available here.'); }
   },
   // copy the frame that was just rendered (same task, so the WebGL buffer is still valid)
@@ -1575,7 +1607,7 @@ function step(dt) {
   droneMat.uniforms.uTime.value = fwMat.uniforms.uTime.value = t;
 
   if (!show.endShown && t >= TL('end')) { show.endShown = true; endbar.classList.add('show'); }
-  if (!show.recStopped && t >= TL('end') + 0.3) { show.recStopped = true; Rec.stop(false); }
+  if (!show.recStopped && t >= TL('end') + 0.5) { show.recStopped = true; Rec.stop(false); }
 }
 
 function render() {
@@ -1589,7 +1621,7 @@ function render() {
 let last = performance.now();
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = clamp((now - last) / 1000, 0, 1 / 30);   // clamped: never jumps
+  const dt = clamp((now - last) / 1000, 0, 1 / 24);   // clamped: never jumps, keeps mobile near real-time
   last = now;
   if (!show.running) return;
   step(dt);
@@ -1705,17 +1737,27 @@ nameInput.addEventListener('keydown', e => { if (e.key === 'Enter' && !launchBtn
 launchBtn.addEventListener('click', async () => {
   if (!state.formation) return;
   Sound.init(); Sound.setOn(sndToggle.checked);
-  try { if (document.documentElement.requestFullscreen && !document.fullscreenElement) await document.documentElement.requestFullscreen(); } catch (e) { /* optional */ }
+  try { if (!isMobileDevice() && document.documentElement.requestFullscreen && !document.fullscreenElement) await document.documentElement.requestFullscreen(); } catch (e) { /* optional */ }
   resize();
-  if (recToggle.checked && Rec.mime === null) {
-    launchBtn.disabled = true; launchBtn.textContent = 'Preparing video recorder…';
-    await Rec.probe();
-    launchBtn.disabled = false; launchBtn.textContent = 'Launch Show';
+  if (recToggle.checked) {
+    const needAudio = !!(Sound.on && Sound.dest && Sound.ctx && Sound.ctx.state === 'running');
+    if ((needAudio && Rec.mimeAudio === null) || (!needAudio && Rec.mimeVideo === null)) {
+      launchBtn.disabled = true; launchBtn.textContent = 'Preparing video recorder…';
+      await Rec.probe(needAudio);
+      launchBtn.disabled = false; launchBtn.textContent = 'Launch Show';
+    }
   }
   ui.classList.add('hidden');
   startShow();
 });
-replayBtn.addEventListener('click', () => { Rec.stop(true); Sound.setOn(sndToggle.checked); startShow(); });
+replayBtn.addEventListener('click', async () => {
+  Rec.stop(true); Sound.setOn(sndToggle.checked);
+  if (recToggle.checked) {
+    const needAudio = !!(Sound.on && Sound.dest && Sound.ctx && Sound.ctx.state === 'running');
+    if ((needAudio && Rec.mimeAudio === null) || (!needAudio && Rec.mimeVideo === null)) await Rec.probe(needAudio);
+  }
+  startShow();
+});
 dlBtn.addEventListener('click', e => {
   e.preventDefault();
   if (Rec.blob) downloadBlob(Rec.blob, `${fileBase()}.${Rec.ext}`);
