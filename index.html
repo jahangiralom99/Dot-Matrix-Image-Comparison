@@ -442,11 +442,10 @@ function skinScoreRGB(r, g, b) {
   const dc = Math.hypot((cb - 105) / 21, (cr - 149) / 18);
   return smoothstep(1.25, 0.6, dc) * smoothstep(24, 60, y);
 }
-function portraitFrameFromFace(bx, by, bw, bh, iw, ih, mult) {
-  const maxSq = Math.min(iw, ih);
-  // Gentle portrait framing: avoid aggressive zoom on non-square or full-body photos
-  const size = clamp(bh * mult, maxSq * 0.72, maxSq);
-  const cx = bx + bw * 0.5, cy = by + bh * 0.85;
+function portraitFrameFromFace(bx, by, bw, bh, iw, ih) {
+  // Keep 100% square width (full min(iw, ih)), anchored on the detected face
+  const size = Math.min(iw, ih);
+  const cx = bx + bw * 0.5, cy = by + bh * 0.90;
   return { x: clamp(cx - size / 2, 0, iw - size), y: clamp(cy - size / 2, 0, ih - size), w: size, h: size };
 }
 function estimateSkinFaceBox(img, iw, ih) {
@@ -531,13 +530,13 @@ async function detectFaceCrop(img, iw, ih) {
         if (faces && faces.length) {
           faces.sort((a, b) => (b.boundingBox.width * b.boundingBox.height) - (a.boundingBox.width * a.boundingBox.height));
           const b = faces[0].boundingBox;
-          return portraitFrameFromFace(b.x, b.y, b.width, b.height, iw, ih, 3.4);
+          return portraitFrameFromFace(b.x, b.y, b.width, b.height, iw, ih);
         }
       } catch (e) {}
     }
   }
   const skBox = estimateSkinFaceBox(img, iw, ih);
-  if (skBox) return portraitFrameFromFace(skBox.x, skBox.y, skBox.w, skBox.h, iw, ih, 3.2);
+  if (skBox) return portraitFrameFromFace(skBox.x, skBox.y, skBox.w, skBox.h, iw, ih);
   return null;
 }
 function defaultCrop(iw, ih) {
@@ -998,7 +997,7 @@ function computeLayout(F) {
   const bb = F ? F.bbox : { minX: -0.65, maxX: 0.65, minY: -0.95, maxY: 0.667 };
   const H = view.H, W = view.W, isPort = W < H;
   const top = H / 2 - H * (isPort ? 0.09 : 0.08), bottom = -H / 2 + H * (isPort ? 0.17 : 0.14);
-  const availH = top - bottom, availW = W * (isPort ? 0.86 : 0.92);
+  const availH = top - bottom, availW = W * 0.92;
   const bw = bb.maxX - bb.minX, bh = bb.maxY - bb.minY;
   const k = Math.min(availW / bw, availH / bh);
   const midY = (top + bottom) / 2;
@@ -1616,7 +1615,7 @@ function step(dt) {
   skylineLayer.mat.uniforms.opacity.value = fadeIn;
   updateCaption(t, dt);
   // camera: looking slightly up at the sky, slow drift and a hint of roll
-  camera.position.set(Math.sin(t * 0.13) * 1.8, -5 + Math.sin(t * 0.09) * 0.8, CONFIG.camDist);
+  camera.position.set(Math.sin(t * 0.13) * (view.W < view.H ? 1.0 : 1.8), -5 + Math.sin(t * 0.09) * 0.8, CONFIG.camDist);
   const roll = 0.012 + Math.sin(t * 0.1) * 0.006;
   camera.up.set(Math.sin(roll), Math.cos(roll), 0);
   camera.lookAt(0, 0, 0);
