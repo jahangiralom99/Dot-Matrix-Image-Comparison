@@ -119,10 +119,6 @@
 <!-- ================= INPUT UI ================= -->
 <div id="ui">
   <div class="card">
-    <div>
-      <h1>Drone Light Show</h1>
-      <div class="sub">upload a selfie · type a name · launch</div>
-    </div>
     <label class="drop" id="drop">
       <input type="file" id="file" accept="image/*">
       <div class="hint"><b>＋</b>Tap to upload a face photo<br><small style="opacity:.6">(or drop it here)</small></div>
@@ -160,12 +156,14 @@
 
 <!-- ================= SHOW HUD ================= -->
 <div id="hud">
+  <button class="icon-btn" id="homeHudBtn" title="Home">🏠</button>
   <button class="icon-btn" id="snapBtn" title="Save image (PNG)">📷</button>
   <button class="icon-btn" id="soundBtn" title="Sound">🔇</button>
 </div>
 <div id="toast"></div>
 <div id="endbar">
   <button class="pill primary" id="replay">↻ Replay</button>
+  <button class="pill" id="homeEndBtn">🏠 Home</button>
   <button class="pill" id="newPhoto">New photo</button>
   <button class="pill" id="saveImg">📷 Save image</button>
   <a class="pill lime" id="download" hidden>⬇ Download video</a>
@@ -198,10 +196,7 @@ const CONFIG = {
   colors: { core:'#ffb59e', shadow:'#d97c63', skin:'#ffb596', highlight:'#fff2e6', name:'#ffb07a' },
   fireworkColors: ['#ff4fa3', '#ff3dd8', '#7dff6a', '#ffd54a', '#5ff4ff'],
   ringColors: ['#ff4fa3', '#7dff6a', '#ffd54a'],
-  captions: [
-    ['My brain at 2am', "let's do something unnecessary.."],
-    ['And somehow', 'it turned interesting..']
-  ]
+  captions: []
 };
 const TL = k => CONFIG.timeline[k] * CONFIG.duration / 20;
 let N = CONFIG.dronePresets[CONFIG.defaultPreset];
@@ -986,7 +981,7 @@ function buildFormation(proc, name, T0, usePhotoColor) {
 function computeLayout(F) {
   const bb = F ? F.bbox : { minX: -0.65, maxX: 0.65, minY: -0.95, maxY: 0.667 };
   const H = view.H, W = view.W;
-  const top = H / 2 - H * 0.15, bottom = -H / 2 + H * 0.12;
+  const top = H / 2 - H * 0.08, bottom = -H / 2 + H * 0.12;
   const availH = top - bottom, availW = W * 0.96;
   const bw = bb.maxX - bb.minX, bh = bb.maxY - bb.minY;
   const k = Math.min(availW / bw, availH / bh);
@@ -1568,6 +1563,7 @@ const show = { running: false, t: 0, sphereAssigned: false, morphAssigned: false
 const caption = { current: 0, pending: 0, alpha: 0 };
 
 function updateCaption(t, dt) {
+  if (!CONFIG.captions.length) { captionLayer.mat.uniforms.opacity.value = 0; return; }
   caption.pending = t < TL('introEnd') ? 0 : 1;
   if (caption.pending !== caption.current) {
     caption.alpha -= dt * 5;
@@ -1762,13 +1758,16 @@ dlBtn.addEventListener('click', e => {
   e.preventDefault();
   if (Rec.blob) downloadBlob(Rec.blob, `${fileBase()}.${Rec.ext}`);
 });
-newBtn.addEventListener('click', () => {
+function goHome() {
   Rec.stop(true); show.running = false; Sound.stopMusic(); Sound.setOn(false);
   endbar.classList.remove('show'); hud.classList.remove('show');
   if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
   renderer.clear();
   ui.classList.remove('hidden');
-});
+}
+newBtn.addEventListener('click', goHome);
+$('homeHudBtn').addEventListener('click', goHome);
+$('homeEndBtn').addEventListener('click', goHome);
 soundBtn.addEventListener('click', () => { Sound.setOn(!Sound.on); sndToggle.checked = Sound.on; });
 document.querySelectorAll('input[name="dots"]').forEach(r => r.addEventListener('change', rebuild));
 $('snapBtn').addEventListener('click', saveImage);
