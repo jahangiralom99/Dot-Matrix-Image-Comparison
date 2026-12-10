@@ -78,7 +78,13 @@
   #stats { font-size:11px; color:rgba(255,181,158,.8); text-align:center; min-height:14px; }
 
   /* ---------- in-show HUD ---------- */
-  #hud { position:fixed; top:max(12px, env(safe-area-inset-top)); right:12px; z-index:4; display:none; gap:8px; }
+  #backBtn { position:fixed; top:max(12px, env(safe-area-inset-top)); left:max(12px, env(safe-area-inset-left)); z-index:4;
+    display:none; align-items:center; gap:5px; height:40px; padding:0 14px; border-radius:999px;
+    border:1px solid rgba(255,255,255,.22); background:rgba(10,6,18,.58); color:#fff; font-weight:700; font-size:13px;
+    cursor:pointer; opacity:.78; backdrop-filter:blur(6px); transition:opacity .2s, border-color .2s; }
+  #backBtn.show { display:inline-flex; }
+  #backBtn:hover { opacity:1; border-color:var(--peach); }
+  #hud { position:fixed; top:max(12px, env(safe-area-inset-top)); right:max(12px, env(safe-area-inset-right)); z-index:4; display:none; gap:8px; }
   #hud.show { display:flex; }
   .icon-btn { width:40px; height:40px; border-radius:50%; border:1px solid rgba(255,255,255,.18);
     background:rgba(10,6,18,.5); color:#fff; font-size:17px; cursor:pointer; opacity:.55; transition:opacity .2s; }
@@ -108,7 +114,10 @@
     .chip { font-size:11.5px; padding:6px 10px; }
     .seg b { padding:7px 0; }
     #launch { padding:13px; font-size:15px; }
-    .pill { padding:9px 14px; font-size:13px; }
+    #endbar { bottom:max(14px, env(safe-area-inset-bottom)); gap:6px; max-width:96vw; }
+    .pill { padding:8px 12px; font-size:12.5px; }
+    #backBtn { height:36px; padding:0 12px; font-size:12.5px; }
+    .icon-btn { width:36px; height:36px; font-size:15px; }
     .dev-badge { font-size:12px; padding:7px 14px; }
   }
 </style>
@@ -136,8 +145,8 @@
     </div>
     <div class="seg" id="vidRes">
       <span>Video</span>
-      <label><input type="radio" name="res" value="720" checked><b>720p HD</b></label>
-      <label><input type="radio" name="res" value="1080"><b>1080p Full HD</b></label>
+      <label><input type="radio" name="res" value="720"><b>720p HD</b></label>
+      <label><input type="radio" name="res" value="1080" checked><b>1080p Full HD</b></label>
     </div>
     <div class="toggles">
       <label class="chip"><input type="checkbox" id="bgRemove" checked> Remove bg</label>
@@ -160,6 +169,7 @@
 </div>
 
 <!-- ================= SHOW HUD ================= -->
+<button id="backBtn" title="Back">← Back</button>
 <div id="hud">
   <button class="icon-btn" id="homeHudBtn" title="Home">🏠</button>
   <button class="icon-btn" id="snapBtn" title="Save image (PNG)">📷</button>
@@ -232,7 +242,7 @@ const NAMEC = hexRGB(CONFIG.colors.name).map(v => v * 1.25);   // name: slightly
    SCENE
    ===================================================================== */
 const isMobileDevice = () => /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '') || Math.min(window.innerWidth, window.innerHeight) < 640;
-const videoRes = () => { const r = document.querySelector('input[name="res"]:checked'); return r ? parseInt(r.value, 10) : 720; };
+const videoRes = () => { const r = document.querySelector('input[name="res"]:checked'); return r ? parseInt(r.value, 10) : 1080; };
 const stage = document.getElementById('stage');
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobileDevice() ? 1.5 : 2));
@@ -986,15 +996,15 @@ function buildFormation(proc, name, T0, usePhotoColor) {
 
 function computeLayout(F) {
   const bb = F ? F.bbox : { minX: -0.65, maxX: 0.65, minY: -0.95, maxY: 0.667 };
-  const H = view.H, W = view.W;
-  const top = H / 2 - H * 0.08, bottom = -H / 2 + H * 0.12;
-  const availH = top - bottom, availW = W * 0.96;
+  const H = view.H, W = view.W, isPort = W < H;
+  const top = H / 2 - H * (isPort ? 0.09 : 0.08), bottom = -H / 2 + H * (isPort ? 0.17 : 0.14);
+  const availH = top - bottom, availW = W * (isPort ? 0.86 : 0.92);
   const bw = bb.maxX - bb.minX, bh = bb.maxY - bb.minY;
   const k = Math.min(availW / bw, availH / bh);
   const midY = (top + bottom) / 2;
   return {
     k, ox: -(bb.minX + bb.maxX) / 2 * k, oy: midY - (bb.minY + bb.maxY) / 2 * k,
-    scx: 0, scy: midY + availH * 0.04, sphereR: Math.min(W * 0.42, availH * 0.36),
+    scx: 0, scy: midY + availH * 0.03, sphereR: Math.min(W * 0.39, availH * 0.35),
     dotWorld: (F ? F.spacing : 0.012) * k * CONFIG.dotSize
   };
 }
@@ -1541,8 +1551,18 @@ const Rec = {
       if (isMp4) mr.start(); else mr.start(1000);
     } catch (e) { console.warn('Recording unavailable', e); this.mr = null; this.active = false; toast('Video recording is not available here.'); }
   },
-  // copy the frame that was just rendered (same task, so the WebGL buffer is still valid)
-  capture() { if (this.active) capCtx.drawImage(renderer.domElement, 0, 0, capCanvas.width, capCanvas.height); },
+  // copy the frame aspect-safely so mobile URL-bar resizes never stretch or clip the video
+  capture() {
+    if (!this.active) return;
+    const cw = capCanvas.width, ch = capCanvas.height;
+    const rw = renderer.domElement.width || cw, rh = renderer.domElement.height || ch;
+    const s = Math.min(cw / rw, ch / rh);
+    const dw = rw * s, dh = rh * s;
+    if (Math.abs(dw - cw) > 1 || Math.abs(dh - ch) > 1) {
+      capCtx.fillStyle = '#05030a'; capCtx.fillRect(0, 0, cw, ch);
+    }
+    capCtx.drawImage(renderer.domElement, (cw - dw) / 2, (ch - dh) / 2, dw, dh);
+  },
   stop(discard) {
     this.active = false;
     if (this.mr && this.mr.state !== 'inactive') { this.mr._discard = !!discard; this.mr.stop(); }
@@ -1647,6 +1667,7 @@ function startShow() {
   initDrones();
   endbar.classList.remove('show');
   hud.classList.add('show');
+  $('backBtn').classList.add('show');
   Sound.startMusic();
   Rec.start();
 }
@@ -1773,12 +1794,13 @@ dlBtn.addEventListener('click', e => {
 });
 function goHome() {
   Rec.stop(true); show.running = false; Sound.stopMusic(); Sound.setOn(false);
-  endbar.classList.remove('show'); hud.classList.remove('show');
+  endbar.classList.remove('show'); hud.classList.remove('show'); $('backBtn').classList.remove('show');
   if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
   renderer.clear();
   ui.classList.remove('hidden');
 }
 newBtn.addEventListener('click', goHome);
+$('backBtn').addEventListener('click', goHome);
 $('homeHudBtn').addEventListener('click', goHome);
 $('homeEndBtn').addEventListener('click', goHome);
 soundBtn.addEventListener('click', () => { Sound.setOn(!Sound.on); sndToggle.checked = Sound.on; });
