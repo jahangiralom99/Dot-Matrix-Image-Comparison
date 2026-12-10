@@ -10,7 +10,7 @@ A browser-based **3D Drone Light Show & Dot-Matrix Portrait Generator** built in
 
 - **100% Client-Side & Private** — All image processing, WebGL rendering, audio synthesis, and video recording run locally in your browser. Photos never leave your device.
 - **Transparent Background Removal (`Remove bg`)** — Automatically isolates the person/subject using local in-browser MediaPipe SelfieSegmentation (with transparent PNG alpha support and geodesic border-flood fallback), removing cluttered backgrounds in both the dot matrix and the uploaded preview thumbnail.
-- **Smart Face Detection & Gentle Framing** — Uses the browser `FaceDetector` API when available, with a pure-JavaScript YCbCr skin-tone and facial-feature contrast fallback (`estimateSkinFaceBox`) to gently center a 1:1 square frame on the face without aggressive zoom on tall or wide photos.
+- **Full-Image Default, Zoom & Drag-to-Pan** — Displays 100% of your uploaded photo by default with zero head or body clipping, plus a **Zoom** slider (`1.0x–3.0x`), pinch/wheel zoom, and direct drag-to-pan (left, right, up, down) inside the preview box.
 - **Accurate Dot-Matrix Portrait Sampling** — Processes images at `280×280` square resolution with foreground auto-levels, exposure balancing for shaded faces, multi-scale local contrast + unsharp sharpening, and edge-aware dithering (`sampleGrid`) on a hexagonal grid.
 - **Per-Dot Size, Brightness & Color Shading** — Each drone dot modulates its size, alpha, and color smoothly based on local luminance:
   - **Photo colors** (on by default): Preserves natural skin tones, hair highlights, flowers, and clothing colors.
@@ -40,7 +40,9 @@ A browser-based **3D Drone Light Show & Dot-Matrix Portrait Generator** built in
 - **Photo Dropzone** — Click or drag & drop any image (`accept="image/*"`). Shows a live dot-matrix preview with the original thumbnail.
 - **Your name** — Optional name (max 16 chars) placed below the portrait.
 - **Darker / Brighter** — Adjusts gamma exposure and sampling threshold in real time.
+- **Zoom (`1.0x – 3.0x`) & Drag-to-Pan** — Adjust zoom with the slider, pinch, or scroll wheel, and drag directly on the preview to position your photo (`Reset` snaps back to full image).
 - **Dots (`Big` / `Medium` / `Fine`)** — Switches total drone count (`3400` / `5400` / `8200`).
+- **Video (`720p HD` / `1080p Full HD`)** — Selects video export resolution (`1080p Full HD` by default).
 - **Toggles:**
   - `Remove bg` — Removes the image background into a transparent cutout for both the preview thumbnail and dot formation.
   - `Focus face` — Enables automatic gentle face-centered square framing (uncheck for default full-width square crop).

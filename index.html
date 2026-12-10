@@ -31,20 +31,28 @@
     cursor:pointer; overflow:hidden; transition:border-color .2s, background .2s; }
   .drop:hover, .drop.drag { border-color:var(--peach); background:rgba(255,181,158,.07); }
   .drop input { display:none; }
-  .drop .hint { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center;
+  .drop .hint { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; cursor:pointer;
     justify-content:center; gap:10px; color:rgba(255,240,230,.75); font-size:14px; text-align:center; padding:20px; }
   .drop .hint b { font-size:40px; line-height:1; color:var(--peach); text-shadow:0 0 18px rgba(255,140,120,.8); }
   .drop canvas { position:absolute; inset:0; width:100%; height:100%; display:none; }
+  .drop.has { cursor:grab; touch-action:none; }
+  .drop.has:active { cursor:grabbing; }
   .drop img { position:absolute; right:8px; bottom:8px; width:22%; aspect-ratio:1/1; object-fit:contain; border-radius:8px; display:none;
-    border:1px solid rgba(255,255,255,.25); box-shadow:0 4px 14px rgba(0,0,0,.6);
+    border:1px solid rgba(255,255,255,.25); box-shadow:0 4px 14px rgba(0,0,0,.6); pointer-events:none;
     background-color:rgba(12,8,22,.82);
     background-image:linear-gradient(45deg,rgba(255,255,255,.06) 25%,transparent 25%),linear-gradient(-45deg,rgba(255,255,255,.06) 25%,transparent 25%),linear-gradient(45deg,transparent 75%,rgba(255,255,255,.06) 75%),linear-gradient(-45deg,transparent 75%,rgba(255,255,255,.06) 75%);
     background-size:12px 12px; background-position:0 0,0 6px,6px -6px,-6px 0; }
   .drop.has canvas, .drop.has img { display:block; }
   .drop.has .hint { display:none; }
-  .drop .change { position:absolute; left:8px; bottom:8px; font-size:11px; padding:4px 8px; border-radius:20px;
-    background:rgba(0,0,0,.55); color:#fff; display:none; }
+  .drop .change { position:absolute; left:8px; bottom:8px; font-size:11px; padding:5px 10px; border-radius:20px;
+    background:rgba(0,0,0,.65); border:1px solid rgba(255,255,255,.2); color:#fff; display:none; cursor:pointer; z-index:2; }
   .drop.has .change { display:block; }
+  .drop .drag-tip { position:absolute; top:8px; left:50%; transform:translateX(-50%); font-size:10.5px; padding:3px 9px;
+    border-radius:14px; background:rgba(0,0,0,.55); color:rgba(255,240,230,.75); display:none; pointer-events:none; white-space:nowrap; }
+  .drop.has .drag-tip { display:block; }
+  .mini-btn { padding:4px 9px; border-radius:8px; border:1px solid rgba(255,255,255,.16); background:rgba(255,255,255,.07);
+    color:rgba(255,255,255,.85); font-size:11px; font-weight:600; cursor:pointer; }
+  .mini-btn:hover { border-color:var(--peach); color:#fff; }
   .field { width:100%; padding:13px 14px; border-radius:12px; border:1px solid rgba(255,255,255,.14);
     background:rgba(255,255,255,.05); color:#fff; font-size:16px; letter-spacing:3px; text-transform:uppercase; outline:none; }
   .field:focus { border-color:var(--peach); box-shadow:0 0 0 3px rgba(255,181,158,.15); }
@@ -128,15 +136,17 @@
 <!-- ================= INPUT UI ================= -->
 <div id="ui">
   <div class="card">
-    <label class="drop" id="drop">
+    <div class="drop" id="drop">
       <input type="file" id="file" accept="image/*">
-      <div class="hint"><b>＋</b>Tap to upload a face photo<br><small style="opacity:.6">(or drop it here)</small></div>
+      <label class="hint" for="file"><b>＋</b>Tap to upload a face photo<br><small style="opacity:.6">(or drop it here)</small></label>
       <canvas id="preview"></canvas>
       <img id="thumb" alt="">
-      <span class="change">change photo</span>
-    </label>
+      <span class="drag-tip">Drag photo to move (left · right · up · down)</span>
+      <label class="change" for="file">change photo</label>
+    </div>
     <input class="field" id="name" type="text" maxlength="16" placeholder="Your name" autocomplete="off" spellcheck="false">
     <div class="row"><span>Darker</span><input type="range" id="bright" min="-1" max="1" step="0.02" value="0"><span>Brighter</span></div>
+    <div class="row"><span>Zoom</span><input type="range" id="zoom" min="1" max="3" step="0.02" value="1"><span id="zoomVal" style="min-width:34px;text-align:right">1.0x</span><button type="button" class="mini-btn" id="resetPos">Reset</button></div>
     <div class="seg" id="dotSize">
       <span>Dots</span>
       <label><input type="radio" name="dots" value="big"><b>Big</b></label>
@@ -696,15 +706,63 @@ function segmentPersonMask(srcCanvas, w, h) {
   _segQueue = next.catch(() => {});
   return next;
 }
-async function processImage(img, useMask, useBgRemove = true) {
-  const FW = CONFIG.faceW, FH = CONFIG.faceH;
+async function prepareCutout(img, useBgRemove = true) {
   const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
-  const crop = (useMask ? await detectFaceCrop(img, iw, ih) : null) || defaultCrop(iw, ih);
+  const maxS = 512, sc = Math.min(1, maxS / Math.max(iw, ih));
+  const cw = Math.max(32, Math.round(iw * sc)), ch = Math.max(32, Math.round(ih * sc));
+  const cv = document.createElement('canvas'); cv.width = cw; cv.height = ch;
+  const cx = cv.getContext('2d', { willReadFrequently: true });
+  cx.imageSmoothingEnabled = true; cx.imageSmoothingQuality = 'high';
+  cx.clearRect(0, 0, cw, ch);
+  cx.drawImage(img, 0, 0, iw, ih, 0, 0, cw, ch);
+  const d = cx.getImageData(0, 0, cw, ch).data;
+  const n = cw * ch, g = new Float32Array(n), alphaIn = new Float32Array(n);
+  let hasAlpha = 0;
+  for (let i = 0; i < n; i++) {
+    const r = d[i * 4] / 255, gg = d[i * 4 + 1] / 255, b = d[i * 4 + 2] / 255, al = d[i * 4 + 3] / 255;
+    alphaIn[i] = al;
+    if (al < 0.96) hasAlpha++;
+    g[i] = 0.299 * r + 0.587 * gg + 0.114 * b;
+  }
+  let skin = new Float32Array(n);
+  for (let i = 0; i < n; i++) skin[i] = skinScoreRGB(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]);
+  skin = boxBlur(skin, cw, ch, 2);
+  let fg = null;
+  if (hasAlpha > n * 0.05) {
+    fg = alphaIn;
+  } else if (useBgRemove) {
+    fg = (await segmentPersonMask(cv, cw, ch)) || estimateForegroundMask(d, g, skin, cw, ch);
+  }
+  let cutoutUrl = null;
+  if (fg && cx.createImageData) {
+    const outImg = cx.createImageData(cw, ch);
+    const od = outImg.data;
+    for (let i = 0; i < n; i++) {
+      od[i * 4] = d[i * 4]; od[i * 4 + 1] = d[i * 4 + 1]; od[i * 4 + 2] = d[i * 4 + 2];
+      od[i * 4 + 3] = Math.round(d[i * 4 + 3] * fg[i]);
+    }
+    cx.putImageData(outImg, 0, 0);
+    if (typeof cv.toDataURL === 'function') cutoutUrl = cv.toDataURL('image/png');
+  }
+  return { canvas: cv, w: cw, h: ch, fg, cutoutUrl };
+}
+async function processImage(source, useMask, useBgRemove = true, viewOpt = null) {
+  const FW = CONFIG.faceW, FH = CONFIG.faceH;
+  const isCut = !!(source && source.canvas);
+  const srcEl = isCut ? source.canvas : source;
+  const iw = isCut ? source.w : (source.naturalWidth || source.width);
+  const ih = isCut ? source.h : (source.naturalHeight || source.height);
+  const zoom = clamp((viewOpt && viewOpt.zoom) || 1, 1, 3);
+  const panX = (viewOpt && viewOpt.panX) || 0, panY = (viewOpt && viewOpt.panY) || 0;
+  // Contain fit by default (zoom=1) so full image appears with zero head/body clipping
+  const baseScale = Math.min(FW / iw, FH / ih);
+  const drawW = iw * baseScale * zoom, drawH = ih * baseScale * zoom;
+  const dx = (FW - drawW) / 2 + panX * FW, dy = (FH - drawH) / 2 + panY * FH;
   const cv = document.createElement('canvas'); cv.width = FW; cv.height = FH;
   const cx = cv.getContext('2d', { willReadFrequently: true });
   cx.imageSmoothingEnabled = true; cx.imageSmoothingQuality = 'high';
   cx.clearRect(0, 0, FW, FH);
-  cx.drawImage(img, crop.x, crop.y, crop.w, crop.h, 0, 0, FW, FH);
+  cx.drawImage(srcEl, 0, 0, iw, ih, dx, dy, drawW, drawH);
   const d = cx.getImageData(0, 0, FW, FH).data;
   const n = FW * FH, g = new Float32Array(n), m = new Float32Array(n), alphaIn = new Float32Array(n);
   const cr = new Float32Array(n), cg = new Float32Array(n), cbArr = new Float32Array(n);
@@ -713,22 +771,21 @@ async function processImage(img, useMask, useBgRemove = true) {
     const r = d[i * 4] / 255, gg = d[i * 4 + 1] / 255, b = d[i * 4 + 2] / 255, al = d[i * 4 + 3] / 255;
     cr[i] = r; cg[i] = gg; cbArr[i] = b; alphaIn[i] = al;
     if (al < 0.96) hasAlpha++;
-    g[i] = 0.299 * r + 0.587 * gg + 0.114 * b;
+    const luma = 0.299 * r + 0.587 * gg + 0.114 * b;
+    // Blend max-channel value so vivid red/blue clothes stay bright instead of dropping out
+    g[i] = 0.62 * luma + 0.38 * Math.max(r, gg, b);
   }
   // Skin map (smoothly handles diverse skin tones)
   let skin = new Float32Array(n), skinSum = 0, maskSum = 0;
   for (let i = 0; i < n; i++) skin[i] = skinScoreRGB(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]);
   skin = boxBlur(skin, FW, FH, 2);
-  // Foreground cutout: preserve existing PNG transparency, otherwise run AI segmentation with geodesic fallback
   let fg = null;
-  if (hasAlpha > n * 0.05) {
-    fg = alphaIn;
-  } else if (useBgRemove) {
-    fg = (await segmentPersonMask(cv, FW, FH)) || estimateForegroundMask(d, g, skin, FW, FH);
+  if (!isCut) {
+    if (hasAlpha > n * 0.05) fg = alphaIn;
+    else if (useBgRemove) fg = (await segmentPersonMask(cv, FW, FH)) || estimateForegroundMask(d, g, skin, FW, FH);
   }
-  // Generate transparent cutout thumbnail URL when background removal is active
-  let cutoutUrl = null;
-  if (fg && typeof document.createElement === 'function') {
+  let cutoutUrl = isCut ? source.cutoutUrl : null;
+  if (!isCut && fg && typeof document.createElement === 'function') {
     const cutCv = document.createElement('canvas'); cutCv.width = FW; cutCv.height = FH;
     const cutCx = cutCv.getContext('2d', { willReadFrequently: true });
     if (cutCx && cutCx.createImageData) {
@@ -746,7 +803,7 @@ async function processImage(img, useMask, useBgRemove = true) {
     const i = y * FW + x;
     const nx = (x + 0.5) / FW - 0.5, ny = (y + 0.5) / FH - 0.5;
     const edgeDist = Math.max(Math.abs(nx) / 0.495, Math.abs(ny) / 0.495);
-    const squareFade = useMask ? smoothstep(1.02, 0.92, edgeDist) : 1;
+    const squareFade = useMask ? smoothstep(1.02, 0.94, edgeDist) : 1;
     m[i] = (fg ? squareFade * fg[i] : squareFade) * alphaIn[i];
     skinSum += skin[i] * m[i]; maskSum += m[i];
   }
@@ -797,7 +854,7 @@ async function processImage(img, useMask, useBgRemove = true) {
   }
   // Lightly smooth RGB to prevent single-pixel chromatic speckle on dots
   const sr = boxBlur(cr, FW, FH, 1), sg = boxBlur(cg, FW, FH, 1), sb = boxBlur(cbArr, FW, FH, 1);
-  return { base, lum: new Float32Array(base), skin, edge, r: sr, g: sg, b: sb, crop, cutoutUrl };
+  return { base, lum: new Float32Array(base), skin, edge, r: sr, g: sg, b: sb, view: { zoom, panX, panY }, cutoutUrl };
 }
 function applyBrightness(proc, brightVal) {
   const gamma = Math.pow(2, -brightVal * 0.55);
@@ -1676,10 +1733,10 @@ function startShow() {
    ===================================================================== */
 const $ = id => document.getElementById(id);
 const ui = $('ui'), drop = $('drop'), fileInput = $('file'), preview = $('preview'), thumb = $('thumb');
-const nameInput = $('name'), brightInput = $('bright'), bgToggle = $('bgRemove'), maskToggle = $('mask'), colorToggle = $('photoColor'), recToggle = $('rec'), sndToggle = $('snd');
+const nameInput = $('name'), brightInput = $('bright'), zoomInput = $('zoom'), zoomVal = $('zoomVal'), resetPosBtn = $('resetPos'), bgToggle = $('bgRemove'), maskToggle = $('mask'), colorToggle = $('photoColor'), recToggle = $('rec'), sndToggle = $('snd');
 const launchBtn = $('launch'), stats = $('stats'), hud = $('hud'), soundBtn = $('soundBtn');
 const endbar = $('endbar'), replayBtn = $('replay'), newBtn = $('newPhoto'), dlBtn = $('download');
-const state = { img: null, gray: null, formation: null, name: '' };
+const state = { img: null, cut: null, gray: null, formation: null, name: '', view: { zoom: 1, panX: 0, panY: 0 } };
 
 function thresholdValue() { return CONFIG.threshold - (parseFloat(brightInput.value) || 0) * 0.10; }
 
@@ -1732,14 +1789,34 @@ function rebuild() {
 let rebuildTimer = 0;
 const rebuildSoon = () => { clearTimeout(rebuildTimer); rebuildTimer = setTimeout(rebuild, 120); };
 
-async function useImage(img) {
+function clampView() {
+  state.view.zoom = clamp(state.view.zoom, 1, 3);
+  const maxP = 0.40 + (state.view.zoom - 1) * 0.45;
+  state.view.panX = clamp(state.view.panX, -maxP, maxP);
+  state.view.panY = clamp(state.view.panY, -maxP, maxP);
+  if (zoomInput) zoomInput.value = state.view.zoom.toFixed(2);
+  if (zoomVal) zoomVal.textContent = `${state.view.zoom.toFixed(1)}x`;
+}
+async function refreshFraming() {
+  if (!state.cut && !state.img) return;
+  clampView();
+  state.gray = await processImage(state.cut || state.img, maskToggle.checked, bgToggle.checked, state.view);
+  rebuild();
+}
+let panFrame = 0;
+function scheduleFraming() {
+  if (panFrame) return;
+  panFrame = requestAnimationFrame(() => { panFrame = 0; refreshFraming(); });
+}
+async function useImage(img, keepView = false) {
   state.img = img;
+  if (!keepView) { state.view.zoom = 1; state.view.panX = 0; state.view.panY = 0; clampView(); }
   if (bgToggle.checked) stats.textContent = 'Removing background…';
-  state.gray = await processImage(img, maskToggle.checked, bgToggle.checked);
-  if (bgToggle.checked && state.gray.cutoutUrl) thumb.src = state.gray.cutoutUrl;
+  state.cut = await prepareCutout(img, bgToggle.checked);
+  if (bgToggle.checked && state.cut.cutoutUrl) thumb.src = state.cut.cutoutUrl;
   else if (thumb.dataset.origUrl) thumb.src = thumb.dataset.origUrl;
   drop.classList.add('has');
-  rebuild();
+  await refreshFraming();
 }
 function loadFile(file) {
   if (!file || !file.type.startsWith('image/')) return;
@@ -1747,7 +1824,7 @@ function loadFile(file) {
   const url = URL.createObjectURL(file), img = new Image();
   thumb.dataset.blobUrl = url;
   thumb.dataset.origUrl = url;
-  img.onload = () => { thumb.src = url; useImage(img); };
+  img.onload = () => { thumb.src = url; useImage(img, false); };
   img.src = url;
 }
 
@@ -1755,10 +1832,56 @@ fileInput.addEventListener('change', e => loadFile(e.target.files[0]));
 ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('drag'); }));
 ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('drag'); }));
 drop.addEventListener('drop', e => loadFile(e.dataTransfer.files[0]));
+// Drag-to-pan (left/right/up/down) & pinch/wheel zoom inside preview box
+const activePtrs = new Map();
+let pinchDist0 = 0, pinchZoom0 = 1;
+const ptrDist = () => {
+  const [a, b] = [...activePtrs.values()];
+  return Math.hypot(a.x - b.x, a.y - b.y);
+};
+drop.addEventListener('pointerdown', e => {
+  if (!drop.classList.contains('has')) return;
+  if (e.target && e.target.closest && e.target.closest('.change')) return;
+  if (drop.setPointerCapture) try { drop.setPointerCapture(e.pointerId); } catch (err) {}
+  activePtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (activePtrs.size === 2) { pinchDist0 = ptrDist(); pinchZoom0 = state.view.zoom; }
+});
+drop.addEventListener('pointermove', e => {
+  if (!activePtrs.has(e.pointerId)) return;
+  const prev = activePtrs.get(e.pointerId);
+  const dx = e.clientX - prev.x, dy = e.clientY - prev.y;
+  activePtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  const w = drop.clientWidth || 280, h = drop.clientHeight || 280;
+  if (activePtrs.size === 1) {
+    state.view.panX += dx / w;
+    state.view.panY += dy / h;
+    scheduleFraming();
+  } else if (activePtrs.size === 2 && pinchDist0 > 10) {
+    state.view.zoom = pinchZoom0 * (ptrDist() / pinchDist0);
+    scheduleFraming();
+  }
+});
+const endPtr = e => { activePtrs.delete(e.pointerId); };
+drop.addEventListener('pointerup', endPtr);
+drop.addEventListener('pointercancel', endPtr);
+drop.addEventListener('wheel', e => {
+  if (!drop.classList.contains('has')) return;
+  e.preventDefault();
+  state.view.zoom += (e.deltaY < 0 ? 0.14 : -0.14);
+  scheduleFraming();
+}, { passive: false });
+zoomInput.addEventListener('input', () => {
+  state.view.zoom = parseFloat(zoomInput.value) || 1;
+  scheduleFraming();
+});
+resetPosBtn.addEventListener('click', () => {
+  state.view.zoom = 1; state.view.panX = 0; state.view.panY = 0;
+  refreshFraming();
+});
 nameInput.addEventListener('input', rebuildSoon);
 brightInput.addEventListener('input', rebuildSoon);
-bgToggle.addEventListener('change', () => { if (state.img) useImage(state.img); });
-maskToggle.addEventListener('change', () => { if (state.img) useImage(state.img); });
+bgToggle.addEventListener('change', () => { if (state.img) useImage(state.img, true); });
+maskToggle.addEventListener('change', () => { if (state.cut || state.img) refreshFraming(); });
 colorToggle.addEventListener('change', rebuild);
 nameInput.addEventListener('keydown', e => { if (e.key === 'Enter' && !launchBtn.disabled) launchBtn.click(); });
 
