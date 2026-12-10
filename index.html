@@ -134,6 +134,11 @@
       <label><input type="radio" name="dots" value="medium"><b>Medium</b></label>
       <label><input type="radio" name="dots" value="fine" checked><b>Fine</b></label>
     </div>
+    <div class="seg" id="vidRes">
+      <span>Video</span>
+      <label><input type="radio" name="res" value="720" checked><b>720p HD</b></label>
+      <label><input type="radio" name="res" value="1080"><b>1080p Full HD</b></label>
+    </div>
     <div class="toggles">
       <label class="chip"><input type="checkbox" id="bgRemove" checked> Remove bg</label>
       <label class="chip"><input type="checkbox" id="mask" checked> Focus face</label>
@@ -227,6 +232,7 @@ const NAMEC = hexRGB(CONFIG.colors.name).map(v => v * 1.25);   // name: slightly
    SCENE
    ===================================================================== */
 const isMobileDevice = () => /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '') || Math.min(window.innerWidth, window.innerHeight) < 640;
+const videoRes = () => { const r = document.querySelector('input[name="res"]:checked'); return r ? parseInt(r.value, 10) : 720; };
 const stage = document.getElementById('stage');
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobileDevice() ? 1.5 : 2));
@@ -1412,11 +1418,15 @@ const fileBase = () => `drone-show-${(state.name || 'selfie').toLowerCase().repl
 const capCanvas = document.createElement('canvas');
 const capCtx = capCanvas.getContext('2d');
 function captureSize() {
-  const dpr = Math.min(window.devicePixelRatio || 1, isMobileDevice() ? 2 : 2);
-  const w = view.cssW * dpr, h = view.cssH * dpr;
-  const maxDim = isMobileDevice() ? 960 : 1920;
-  const s = Math.min(1, maxDim / Math.max(w, h));
-  return [Math.max(2, Math.round(w * s / 2) * 2), Math.max(2, Math.round(h * s / 2) * 2)];
+  const maxDim = videoRes() >= 1080 ? 1920 : 1280;
+  const w0 = view.cssW || window.innerWidth, h0 = view.cssH || window.innerHeight;
+  const s = maxDim / Math.max(w0, h0);
+  return [Math.max(2, Math.round(w0 * s / 2) * 2), Math.max(2, Math.round(h0 * s / 2) * 2)];
+}
+function videoBitrate() {
+  const res = videoRes();
+  if (res >= 1080) return isMobileDevice() ? 6000000 : 8000000;
+  return isMobileDevice() ? 3200000 : 4500000;
 }
 // Standard Main/Baseline H.264 profiles first for broad mobile hardware compatibility, then High Profile 5.1.
 const MP4_AUDIO_MIMES = [
@@ -1450,7 +1460,7 @@ const Rec = {
         draw(); const iv = setInterval(draw, 33);
         const stream = c.captureStream(30);
         if (withAudio && Sound.dest && mime.includes(',')) Sound.dest.stream.getAudioTracks().forEach(tr => stream.addTrack(tr));
-        const mr = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: isMobileDevice() ? 4500000 : 12000000 });
+        const mr = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: videoBitrate() });
         mr.ondataavailable = e => { bytes += e.data ? e.data.size : 0; };
         mr.onerror = () => { failed = true; };
         mr.onstop = () => { clearInterval(iv); stream.getVideoTracks().forEach(t => t.stop()); res(!failed && bytes > 1500); };
@@ -1496,12 +1506,14 @@ const Rec = {
     }
     try {
       const mob = isMobileDevice();
+      const res = videoRes();
       const [w, h] = captureSize();
       capCanvas.width = w; capCanvas.height = h;
       capCtx.imageSmoothingEnabled = true;
+      capCtx.imageSmoothingQuality = 'high';
       capCtx.fillStyle = '#05030a'; capCtx.fillRect(0, 0, w, h);
-      const fps = mob ? 30 : 60;
-      const bps = mob ? 4500000 : 12000000;
+      const fps = mob ? 30 : (res >= 1080 ? 45 : 30);
+      const bps = videoBitrate();
       const stream = capCanvas.captureStream(fps);
       if (withAudio && Sound.dest && mime.includes(',')) {
         Sound.dest.stream.getAudioTracks().forEach(tr => stream.addTrack(tr));
@@ -1520,10 +1532,10 @@ const Rec = {
         this.url = URL.createObjectURL(this.blob);
         this.ext = isMp4 ? 'mp4' : 'webm';
         const mb = (this.blob.size / (1024 * 1024)).toFixed(1);
-        dlBtn.textContent = isMp4 ? `⬇ Download MP4 (${mb} MB)` : `⬇ Download video (${mb} MB)`;
+        dlBtn.textContent = isMp4 ? `⬇ Download ${res}p MP4 (${mb} MB)` : `⬇ Download ${res}p (${mb} MB)`;
         dlBtn.title = isMp4 ? '' : 'This browser cannot record MP4. Use Chrome, Edge or Safari for MP4.';
         dlBtn.hidden = false;
-        toast(isMp4 ? `Full MP4 video ready ✓ (${mb} MB)` : `Video ready ✓ (${mb} MB)`);
+        toast(isMp4 ? `${res}p HD MP4 ready ✓ (${mb} MB)` : `${res}p HD video ready ✓ (${mb} MB)`);
       };
       // Call start() without timeslice for MP4 so mobile browsers write a single valid full-duration moov header
       if (isMp4) mr.start(); else mr.start(1000);
@@ -1733,6 +1745,7 @@ nameInput.addEventListener('keydown', e => { if (e.key === 'Enter' && !launchBtn
 launchBtn.addEventListener('click', async () => {
   if (!state.formation) return;
   Sound.init(); Sound.setOn(sndToggle.checked);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, (isMobileDevice() && videoRes() < 1080) ? 1.5 : 2));
   try { if (!isMobileDevice() && document.documentElement.requestFullscreen && !document.fullscreenElement) await document.documentElement.requestFullscreen(); } catch (e) { /* optional */ }
   resize();
   if (recToggle.checked) {
@@ -1770,6 +1783,11 @@ $('homeHudBtn').addEventListener('click', goHome);
 $('homeEndBtn').addEventListener('click', goHome);
 soundBtn.addEventListener('click', () => { Sound.setOn(!Sound.on); sndToggle.checked = Sound.on; });
 document.querySelectorAll('input[name="dots"]').forEach(r => r.addEventListener('change', rebuild));
+const vidResBox = $('vidRes');
+const syncResState = () => { if (vidResBox) { vidResBox.style.opacity = recToggle.checked ? '1' : '.45'; vidResBox.style.pointerEvents = recToggle.checked ? 'auto' : 'none'; } };
+recToggle.addEventListener('change', syncResState);
+document.querySelectorAll('input[name="res"]').forEach(r => r.addEventListener('change', () => { Rec.mimeVideo = Rec.mimeAudio = null; }));
+syncResState();
 $('snapBtn').addEventListener('click', saveImage);
 $('saveImg').addEventListener('click', saveImage);
 window.addEventListener('resize', () => {
