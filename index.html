@@ -53,6 +53,19 @@
   .mini-btn { padding:4px 9px; border-radius:8px; border:1px solid rgba(255,255,255,.16); background:rgba(255,255,255,.07);
     color:rgba(255,255,255,.85); font-size:11px; font-weight:600; cursor:pointer; }
   .mini-btn:hover { border-color:var(--peach); color:#fff; }
+  .tabs { display:flex; gap:6px; padding:4px; border-radius:14px; background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.1); }
+  .tab { flex:1; border:0; border-radius:10px; padding:9px 10px; font-size:12.5px; font-weight:700; cursor:pointer;
+    background:transparent; color:rgba(255,255,255,.65); transition:background .2s, color .2s, box-shadow .2s; }
+  .tab.active { background:linear-gradient(135deg, rgba(255,181,158,.24), rgba(255,111,174,.24)); color:var(--pale);
+    box-shadow:inset 0 0 0 1px rgba(255,181,158,.45); }
+  .bday-panel { display:flex; flex-direction:column; gap:8px; padding:10px; border-radius:14px;
+    background:rgba(255,111,174,.07); border:1px solid rgba(255,111,174,.24); }
+  .bday-panel[hidden] { display:none; }
+  .bday-panel .field { font-size:13px; letter-spacing:1px; text-transform:none; padding:10px 12px; }
+  .bday-presets { display:flex; flex-wrap:wrap; gap:6px; }
+  .bday-chip { border:1px solid rgba(255,181,158,.28); background:rgba(255,255,255,.05); color:var(--pale);
+    font-size:11px; font-weight:600; padding:5px 9px; border-radius:16px; cursor:pointer; }
+  .bday-chip:hover { border-color:#ff6fae; background:rgba(255,111,174,.18); }
   .field { width:100%; padding:13px 14px; border-radius:12px; border:1px solid rgba(255,255,255,.14);
     background:rgba(255,255,255,.05); color:#fff; font-size:16px; letter-spacing:3px; text-transform:uppercase; outline:none; }
   .field:focus { border-color:var(--peach); box-shadow:0 0 0 3px rgba(255,181,158,.15); }
@@ -136,6 +149,10 @@
 <!-- ================= INPUT UI ================= -->
 <div id="ui">
   <div class="card">
+    <div class="tabs" id="modeTabs">
+      <button type="button" class="tab active" data-mode="portrait">✨ Portrait</button>
+      <button type="button" class="tab" data-mode="birthday">🎂 Birthday Wish</button>
+    </div>
     <div class="drop" id="drop">
       <input type="file" id="file" accept="image/*">
       <label class="hint" for="file"><b>＋</b>Tap to upload a face photo<br><small style="opacity:.6">(or drop it here)</small></label>
@@ -145,6 +162,15 @@
       <label class="change" for="file">change photo</label>
     </div>
     <input class="field" id="name" type="text" maxlength="16" placeholder="Your name" autocomplete="off" spellcheck="false">
+    <div class="bday-panel" id="bdayPanel" hidden>
+      <input class="field" id="bdayTitle" type="text" maxlength="20" value="Happy Birthday" placeholder="Greeting (e.g. Happy Birthday)" autocomplete="off">
+      <div class="bday-presets">
+        <button type="button" class="bday-chip" data-title="Happy Birthday" data-msg="May every star shine for you tonight ❤️">Happy Birthday ❤️</button>
+        <button type="button" class="bday-chip" data-title="Happy Birthday" data-msg="You are my whole world, today &amp; always 💕">My World 💕</button>
+        <button type="button" class="bday-chip" data-title="Forever Yours" data-msg="Wishing my queen the happiest birthday 👑✨">Forever Yours ✨</button>
+      </div>
+      <input class="field" id="bdayMsg" type="text" maxlength="54" value="May every star shine for you tonight ❤️" placeholder="Sweet wish message..." autocomplete="off">
+    </div>
     <div class="row"><span>Darker</span><input type="range" id="bright" min="-1" max="1" step="0.02" value="0"><span>Brighter</span></div>
     <div class="row"><span>Zoom</span><input type="range" id="zoom" min="1" max="3" step="0.02" value="1"><span id="zoomVal" style="min-width:34px;text-align:right">1.0x</span><button type="button" class="mini-btn" id="resetPos">Reset</button></div>
     <div class="seg" id="dotSize">
@@ -355,9 +381,10 @@ function drawCaption(cv, w, h, cap) {
   }
   const tw = g.measureText(title).width * sx;
   const y = Math.max(ts * 1.45, h * 0.09);
+  const isBday = state && state.mode === 'birthday';
   g.save(); g.translate(w / 2, y); g.scale(sx, 1);
-  g.shadowColor = 'rgba(255,255,255,0.35)'; g.shadowBlur = ts * 0.25;
-  g.fillStyle = '#ffffff'; g.fillText(title, 0, 0); g.restore();
+  g.shadowColor = isBday ? 'rgba(255,110,175,0.65)' : 'rgba(255,255,255,0.35)'; g.shadowBlur = ts * 0.28;
+  g.fillStyle = isBday ? '#fff0f6' : '#ffffff'; g.fillText(title, 0, 0); g.restore();
   let subS = ts * 0.42;
   g.font = `800 ${subS}px "Segoe UI","Helvetica Neue",Arial,sans-serif`;
   const subW = g.measureText(sub).width;
@@ -365,10 +392,10 @@ function drawCaption(cv, w, h, cap) {
     subS *= (w * 0.88) / subW;
     g.font = `800 ${subS}px "Segoe UI","Helvetica Neue",Arial,sans-serif`;
   }
-  const subX = Math.min(w * 0.94, Math.max(subW + w * 0.06, w / 2 + tw / 2 - ts * 0.08));
-  g.textAlign = 'right'; g.fillStyle = '#b6ff3b';
-  g.shadowColor = 'rgba(182,255,59,0.5)'; g.shadowBlur = ts * 0.15;
-  g.fillText(sub, subX, y + ts * 0.62);
+  const subX = isBday ? w / 2 : Math.min(w * 0.94, Math.max(subW + w * 0.06, w / 2 + tw / 2 - ts * 0.08));
+  g.textAlign = isBday ? 'center' : 'right'; g.fillStyle = isBday ? '#ffd57a' : '#b6ff3b';
+  g.shadowColor = isBday ? 'rgba(255,200,100,0.55)' : 'rgba(182,255,59,0.5)'; g.shadowBlur = ts * 0.16;
+  g.fillText(sub, subX, y + ts * 0.65);
 }
 
 /* ---------- shared glowing-dot shader ---------- */
@@ -920,7 +947,7 @@ function thinBinary(bin, W, H) {
   }
   return bin;
 }
-function sampleName(name) {
+function sampleName(name, opts = {}) {
   const text = (name || '').trim().toUpperCase();
   if (!text) return { pts: [], count: 0, spacing: 0.012 };
   const fs = 72, sx = 0.92, track = fs * 0.16;
@@ -941,7 +968,7 @@ function sampleName(name) {
   for (let i = 0; i < W * H; i++) if (data[i * 4 + 3] >= 135) bin[i] = 1;
   thinBinary(bin, W, H);
   // Sample uniformly along the 1px letter skeleton so strokes never clump or double up
-  const r = capPx / CONFIG.nameDotsPerCap, r2 = r * r * 0.90, grid = new Map(), acc = [];
+  const r = capPx / (opts.dotsPerCap || CONFIG.nameDotsPerCap), r2 = r * r * 0.90, grid = new Map(), acc = [];
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     if (!bin[y * W + x]) continue;
     const gx = Math.floor(x / r), gy = Math.floor(y / r);
@@ -954,12 +981,11 @@ function sampleName(name) {
     const key = gx * 65536 + gy; if (!grid.has(key)) grid.set(key, []);
     grid.get(key).push(x, y); acc.push(x, y);
   }
-  // Place cleanly below the square portrait with subtle signature tilt
-  const capU = 0.145, maxW = 0.88;
+  const capU = opts.capU || 0.145, maxW = opts.maxW || 0.88;
   let upp = capU / capPx; if (tw * upp > maxW) upp = maxW / tw;
   const cxp = pad + tw / 2, cyp = base - capPx / 2;
-  const a = THREE.MathUtils.degToRad(CONFIG.nameTilt), ca = Math.cos(a), sa = Math.sin(a);
-  const ox = 0, oy = -CONFIG.faceH / CONFIG.faceW / 2 - capU * 0.88;
+  const a = THREE.MathUtils.degToRad(opts.tilt !== undefined ? opts.tilt : CONFIG.nameTilt), ca = Math.cos(a), sa = Math.sin(a);
+  const ox = opts.ox || 0, oy = opts.oy !== undefined ? opts.oy : (-CONFIG.faceH / CONFIG.faceW / 2 - capU * 0.88);
   const pts = [];
   for (let i = 0; i < acc.length; i += 2) {
     const lx = (acc[i] - cxp) * upp, ly = -(acc[i + 1] - cyp) * upp;
@@ -967,17 +993,61 @@ function sampleName(name) {
   }
   return { pts, count: pts.length / 2, spacing: r * upp };
 }
+function addHeartOutline(pts, cols, cx, cy, scale, rgb, steps = 22) {
+  for (let k = 0; k < steps; k++) {
+    const t = (k / steps) * Math.PI * 2;
+    const hx = 16 * Math.pow(Math.sin(t), 3) / 18;
+    const hy = (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) / 18;
+    pts.push(cx + hx * scale, cy + hy * scale);
+    cols.push(rgb[0], rgb[1], rgb[2]);
+  }
+}
 
 /* =====================================================================
-   FORMATION  (face + name targets, auto-fit to the drone count)
+   FORMATION  (face + name/birthday targets, auto-fit to the drone count)
    ===================================================================== */
-function buildFormation(proc, name, T0, usePhotoColor) {
+function buildFormation(proc, name, T0, usePhotoColor, mode = 'portrait', bdayTitle = '') {
   const FW = CONFIG.faceW, FH = CONFIG.faceH;
-  const nm = sampleName(name);
-  if (nm.count > N * 0.4) { // absurdly long name: thin it out
-    const keep = []; const step = nm.count / (N * 0.4);
-    for (let f = 0; f < nm.count; f += step) { const i = Math.floor(f); keep.push(nm.pts[i * 2], nm.pts[i * 2 + 1]); }
-    nm.pts = keep; nm.count = keep.length / 2;
+  const nmPts = [], nmCols = [];
+  let nmSpacing = 0.012;
+  if (mode === 'birthday') {
+    const greet = (bdayTitle || 'HAPPY BIRTHDAY').trim();
+    const g1 = sampleName(greet, { capU: 0.115, maxW: 0.94, tilt: 0, oy: -0.585, dotsPerCap: 10 });
+    for (let i = 0; i < g1.count; i++) {
+      nmPts.push(g1.pts[i * 2], g1.pts[i * 2 + 1]);
+      nmCols.push(1.08, 0.62, 0.86); // rose pink
+    }
+    nmSpacing = g1.spacing;
+    if ((name || '').trim()) {
+      const g2 = sampleName(name, { capU: 0.145, maxW: 0.90, tilt: 0, oy: -0.755, dotsPerCap: 11 });
+      for (let i = 0; i < g2.count; i++) {
+        nmPts.push(g2.pts[i * 2], g2.pts[i * 2 + 1]);
+        nmCols.push(1.18, 0.92, 0.56); // warm gold
+      }
+      nmSpacing = Math.min(nmSpacing, g2.spacing);
+    }
+    // Decorative floating dot-hearts framing the portrait
+    addHeartOutline(nmPts, nmCols, -0.45, 0.44, 0.085, [1.15, 0.52, 0.82], 24);
+    addHeartOutline(nmPts, nmCols, 0.45, 0.44, 0.085, [1.15, 0.52, 0.82], 24);
+    addHeartOutline(nmPts, nmCols, -0.53, 0.24, 0.052, [1.18, 0.88, 0.52], 16);
+    addHeartOutline(nmPts, nmCols, 0.53, 0.24, 0.052, [1.18, 0.88, 0.52], 16);
+  } else {
+    const g = sampleName(name);
+    for (let i = 0; i < g.count; i++) {
+      nmPts.push(g.pts[i * 2], g.pts[i * 2 + 1]);
+      nmCols.push(NAMEC[0], NAMEC[1], NAMEC[2]);
+    }
+    nmSpacing = g.spacing;
+  }
+  const nm = { pts: nmPts, cols: nmCols, count: nmPts.length / 2, spacing: nmSpacing };
+  if (nm.count > N * 0.4) { // absurdly long text: thin it out uniformly
+    const keep = [], keepC = []; const step = nm.count / (N * 0.4);
+    for (let f = 0; f < nm.count; f += step) {
+      const i = Math.floor(f);
+      keep.push(nm.pts[i * 2], nm.pts[i * 2 + 1]);
+      keepC.push(nm.cols[i * 3], nm.cols[i * 3 + 1], nm.cols[i * 3 + 2]);
+    }
+    nm.pts = keep; nm.cols = keepC; nm.count = keep.length / 2;
   }
   // exclusion bitmap: keep a clean channel around the letters so the name reads over the face
   const excl = new Uint8Array(FW * FH);
@@ -1044,16 +1114,18 @@ function buildFormation(proc, name, T0, usePhotoColor) {
   const bbox = { minX: -0.5, maxX: 0.5, minY: -FH / FW / 2, maxY: FH / FW / 2 };
   for (let i = 0; i < nm.count; i++) {
     const x = nm.pts[i * 2], y = nm.pts[i * 2 + 1];
-    bbox.minX = Math.min(bbox.minX, x); bbox.maxX = Math.max(bbox.maxX, x); bbox.minY = Math.min(bbox.minY, y);
+    bbox.minX = Math.min(bbox.minX, x); bbox.maxX = Math.max(bbox.maxX, x);
+    bbox.minY = Math.min(bbox.minY, y); bbox.maxY = Math.max(bbox.maxY, y);
   }
-  return { face, fcol, falpha, fsize, faceCount, name: new Float32Array(nm.pts), nameCount: nm.count,
+  return { face, fcol, falpha, fsize, faceCount, name: new Float32Array(nm.pts), ncol: new Float32Array(nm.cols), nameCount: nm.count,
     spacing: s / FW, T, bbox, hidden: N - faceCount - nm.count };
 }
 
 function computeLayout(F) {
   const bb = F ? F.bbox : { minX: -0.65, maxX: 0.65, minY: -0.95, maxY: 0.667 };
-  const H = view.H, W = view.W, isPort = W < H;
-  const top = H / 2 - H * (isPort ? 0.09 : 0.08), bottom = -H / 2 + H * (isPort ? 0.17 : 0.14);
+  const H = view.H, W = view.W, isPort = W < H, isBday = state && state.mode === 'birthday';
+  const top = H / 2 - H * (isBday ? (isPort ? 0.16 : 0.17) : (isPort ? 0.09 : 0.08));
+  const bottom = -H / 2 + H * (isPort ? 0.17 : 0.14);
   const availH = top - bottom, availW = W * 0.92;
   const bw = bb.maxX - bb.minX, bh = bb.maxY - bb.minY;
   const k = Math.min(availW / bw, availH / bh);
@@ -1082,7 +1154,8 @@ function bandPair(A, B) {
    DRONES
    ===================================================================== */
 const droneMat = makeDotMaterial(CONFIG.glow, 0.3);
-let drones = null, Dr = null, FIB = null;
+let drones = null, Dr = null, FIB = null, HEART = null;
+const HEART_BASE = [1.05, 0.56, 0.80];
 // (Re)allocate every per-drone buffer for the current drone count N.
 function allocDrones(n) {
   if (drones && drones.n === n) return;
@@ -1098,16 +1171,23 @@ function allocDrones(n) {
     tsize: new Float32Array(N), delay: new Float32Array(N), wob: new Float32Array(N * 2)
   };
   FIB = new Float32Array(N * 3);
+  HEART = new Float32Array(N * 3);
   const ga = Math.PI * (3 - Math.sqrt(5));
   for (let i = 0; i < N; i++) {
     const y = 1 - (i + 0.5) / N * 2, r = Math.sqrt(1 - y * y), th = i * ga;
     FIB[i * 3] = Math.cos(th) * r; FIB[i * 3 + 1] = y; FIB[i * 3 + 2] = Math.sin(th) * r;
+    const u = (i * ga) % (Math.PI * 2);
+    const hx = 16 * Math.pow(Math.sin(u), 3) * r;
+    const hy = (13 * Math.cos(u) - 5 * Math.cos(2 * u) - 2 * Math.cos(3 * u) - Math.cos(4 * u) + 2.2) * r;
+    const hz = y * 6.5 * (0.4 + 0.6 * Math.abs(Math.sin(u)));
+    HEART[i * 3] = hx / 17.5; HEART[i * 3 + 1] = hy / 17.5; HEART[i * 3 + 2] = hz / 17.5;
   }
 }
 allocDrones(N);
 
 function initDrones() {
   const { W, H, unit: U } = view, L = layout, t0 = TL('introEnd'), tk = TL('takeoffEnd');
+  const bc = state.mode === 'birthday' ? HEART_BASE : BASE;
   for (let i = 0; i < N; i++) {
     const i3 = i * 3;
     Dr.P[i3] = rand(-0.48, 0.48) * W; Dr.P[i3 + 1] = -H / 2 + rand(0, 0.09) * H; Dr.P[i3 + 2] = rand(-8, 8) * U;
@@ -1119,26 +1199,27 @@ function initDrones() {
     Dr.A[i] = 0; Dr.seed[i] = Math.random(); Dr.type[i] = 0;
     drones.phase[i] = Math.random();
     drones.size[i] = rand(0.9, 1.1);
-    drones.col[i3] = BASE[0]; drones.col[i3 + 1] = BASE[1]; drones.col[i3 + 2] = BASE[2];
+    drones.col[i3] = bc[0]; drones.col[i3 + 1] = bc[1]; drones.col[i3 + 2] = bc[2];
   }
   show.sphereAssigned = false; show.morphAssigned = false;
 }
 
-function sphereRot(t) { const a = 0.3 * (t - TL('takeoffEnd')), b = 0.32; return [Math.cos(a), Math.sin(a), Math.cos(b), Math.sin(b)]; }
+function sphereRot(t) { const a = 0.3 * (t - TL('takeoffEnd')), b = state.mode === 'birthday' ? 0.14 : 0.32; return [Math.cos(a), Math.sin(a), Math.cos(b), Math.sin(b)]; }
 
 function assignSphere(t) {
   show.sphereAssigned = true;
+  const shape = state.mode === 'birthday' ? HEART : FIB;
   const [ca, sa, cb, sb] = sphereRot(t), A = [], B = [];
   for (let i = 0; i < N; i++) {
     A.push({ i, x: Dr.P[i * 3], y: Dr.P[i * 3 + 1] });
-    const sx = FIB[i * 3], sy = FIB[i * 3 + 1], sz = FIB[i * 3 + 2];
+    const sx = shape[i * 3], sy = shape[i * 3 + 1], sz = shape[i * 3 + 2];
     const x1 = sx * ca + sz * sa, z1 = -sx * sa + sz * ca;
     B.push({ i, x: x1, y: sy * cb - z1 * sb });
   }
   const pairs = bandPair(A, B);
   for (let p = 0; p < pairs.length; p += 2) {
     const i = pairs[p], j = pairs[p + 1];
-    Dr.S[i * 3] = FIB[j * 3]; Dr.S[i * 3 + 1] = FIB[j * 3 + 1]; Dr.S[i * 3 + 2] = FIB[j * 3 + 2];
+    Dr.S[i * 3] = shape[j * 3]; Dr.S[i * 3 + 1] = shape[j * 3 + 1]; Dr.S[i * 3 + 2] = shape[j * 3 + 2];
   }
 }
 
@@ -1162,7 +1243,10 @@ function beginMorph(t) {
       Dr.talpha[i] = F.falpha[j]; Dr.tsize[i] = F.fsize[j];
     } else {
       const m = j - F.faceCount; tx = F.name[m * 2]; ty = F.name[m * 2 + 1]; Dr.type[i] = 2;
-      Dr.tcol[i * 3] = NAMEC[0]; Dr.tcol[i * 3 + 1] = NAMEC[1]; Dr.tcol[i * 3 + 2] = NAMEC[2]; Dr.talpha[i] = 1; Dr.tsize[i] = 1.08;
+      Dr.tcol[i * 3] = F.ncol ? F.ncol[m * 3] : NAMEC[0];
+      Dr.tcol[i * 3 + 1] = F.ncol ? F.ncol[m * 3 + 1] : NAMEC[1];
+      Dr.tcol[i * 3 + 2] = F.ncol ? F.ncol[m * 3 + 2] : NAMEC[2];
+      Dr.talpha[i] = 1; Dr.tsize[i] = 1.08;
     }
     Dr.tgt[i * 2] = tx; Dr.tgt[i * 2 + 1] = ty;
     Dr.delay[i] = (F.bbox.maxY - ty) / bh * 0.45 + rand(0, 0.25);
@@ -1202,7 +1286,8 @@ function updateDrones(t, dt) {
     const sT = smoothstep(tk, tk + 1.3, t), sL = smoothstep(tl, tm, t);
     const rate = lerp(lerp(0.9, 12, sT), 1.0, sL);
     const nA = (22 * (1 - smoothstep(tk, tk + 1.0, t)) + 34 * sL) * U;
-    const R = L.sphereR * (1 + 0.025 * Math.sin(t * 1.8)) * (1 + 0.2 * sL);
+    const beat = state.mode === 'birthday' ? (1 + 0.065 * Math.pow(Math.max(0, Math.sin(t * 3.8)), 4)) : (1 + 0.025 * Math.sin(t * 1.8));
+    const R = L.sphereR * beat * (1 + 0.2 * sL);
     const [ca, sa, cb, sb] = sphereRot(t);
     const follow = 1 - Math.exp(-rate * dt), damp = Math.exp(-2.5 * dt), aF = Math.min(1, dt * 4);
     for (let i = 0; i < N; i++) {
@@ -1221,6 +1306,7 @@ function updateDrones(t, dt) {
   } else {                                         // ---------- MORPH -> FACE + NAME HOLD ----------
     const tau = t - tm, dur = show.morphDur, drift = (1 - Math.exp(-2 * tau)) / 2;
     const jit = L.dotWorld / CONFIG.dotSize * 0.07, wA = 2.5 * U;
+    const bc = state.mode === 'birthday' ? HEART_BASE : BASE;
     for (let i = 0; i < N; i++) {
       const i3 = i * 3, i2 = i * 2;
       const u = clamp((tau - Dr.delay[i]) / dur, 0, 1), e = easeInOutCubic(u), bump = Math.sin(Math.PI * e);
@@ -1237,7 +1323,7 @@ function updateDrones(t, dt) {
       pos[i3 + 1] = lerp(sy, ty, e) + Dr.wob[i2 + 1] * bump + _f[1] * bump * wA + Math.cos(t * 1.3 + sd * 0.7) * jit * e;
       pos[i3 + 2] = lerp(sz, 0, e) + _f[2] * bump * wA;
       al[i] = lerp(Dr.startA[i], Dr.talpha[i], e);
-      col[i3] = lerp(BASE[0], Dr.tcol[i3], e); col[i3 + 1] = lerp(BASE[1], Dr.tcol[i3 + 1], e); col[i3 + 2] = lerp(BASE[2], Dr.tcol[i3 + 2], e);
+      col[i3] = lerp(bc[0], Dr.tcol[i3], e); col[i3 + 1] = lerp(bc[1], Dr.tcol[i3 + 1], e); col[i3 + 2] = lerp(bc[2], Dr.tcol[i3 + 2], e);
       drones.size[i] = lerp(Dr.startS[i], Dr.tsize[i], e);
     }
     droneMat.uniforms.uTwinkle.value = lerp(0.18, 0.1, smoothstep(0, dur + 0.7, tau));
@@ -1293,10 +1379,29 @@ function spawnRing(x, y, z) {
     }
   }
 }
+function spawnHeartFirework(x, y, z) {
+  const U = view.unit, slots = 56;
+  const pal = [[1.0, 0.36, 0.64], [1.0, 0.56, 0.78], [1.0, 0.84, 0.44]];
+  const c1 = pal[Math.random() * pal.length | 0];
+  const sp = rand(0.95, 1.35) * U;
+  fwAlloc(2, x, y, z, [1, 0.88, 0.94], 0.32, 7.5);
+  for (let s = 0; s < slots; s++) {
+    const a = (s / slots) * Math.PI * 2;
+    const hx = 16 * Math.pow(Math.sin(a), 3);
+    const hy = 13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a);
+    for (const sc of [0.68, 1.0]) {
+      const i = fwAlloc(0, x, y, z, sc < 1 ? [1.0, 0.88, 0.55] : c1, rand(1.35, 1.85), sc < 1 ? 0.62 : 0.82);
+      FWs.V[i * 3] = hx * sp * sc * rand(0.95, 1.05);
+      FWs.V[i * 3 + 1] = hy * sp * sc * rand(0.95, 1.05) + 1.8 * U;
+      FWs.V[i * 3 + 2] = rand(-1.2, 1.2) * U;
+    }
+  }
+}
 function launchFirework() {
   const sc = (CONFIG.camDist - FW_Z) / CONFIG.camDist, spot = FW_SPOTS[Math.random() * FW_SPOTS.length | 0];
   const x = (spot[0] + rand(-0.05, 0.05)) * view.W * sc, y = (spot[1] + rand(-0.06, 0.06)) * view.H * sc;
-  if (Math.random() < 0.38) spawnRing(x, y, FW_Z); else spawnBurst(x, y, FW_Z);
+  if (state.mode === 'birthday' && Math.random() < 0.52) spawnHeartFirework(x, y, FW_Z);
+  else if (Math.random() < 0.38) spawnRing(x, y, FW_Z); else spawnBurst(x, y, FW_Z);
   Sound.pop();
 }
 function updateFireworks(t, dt) {
@@ -1415,10 +1520,19 @@ const Sound = {
     o1.start(now); o2.start(now);
     o1.stop(now + 1.4); o2.stop(now + 1.4);
   },
+  bdayNotes: [
+    392.00, 392.00, 440.00, 392.00, 523.25, 493.88, 0, 783.99,
+    392.00, 392.00, 440.00, 392.00, 587.33, 523.25, 0, 659.25,
+    392.00, 392.00, 783.99, 659.25, 523.25, 493.88, 440.00, 0,
+    698.46, 698.46, 659.25, 523.25, 587.33, 523.25, 0, 1046.50
+  ],
+  bdayChordSeq: [0, 3, 2, 0],
   tickMusic() {
     if (!this.on || !this.ctx || !show.running) return;
     const c = this.ctx, now = c.currentTime;
-    const chordIdx = Math.floor(this.stepIdx / 8) % this.chords.length;
+    const isBday = state.mode === 'birthday';
+    const bar = Math.floor(this.stepIdx / 8) % 4;
+    const chordIdx = isBday ? this.bdayChordSeq[bar] : bar;
     const ch = this.chords[chordIdx];
     if (this.stepIdx % 8 === 0) {
       ch.pad.forEach((f, idx) => {
@@ -1432,8 +1546,13 @@ const Sound = {
       const openHz = show.t > TL('morphStart') ? 1050 : 540;
       this.padFilter.frequency.setTargetAtTime(openHz, now, 1.1);
     }
-    const note = ch.arp[this.stepIdx % ch.arp.length];
-    this.playBell(note, show.t > TL('morphStart') ? 0.085 : 0.065);
+    if (isBday) {
+      const mel = this.bdayNotes[this.stepIdx % this.bdayNotes.length];
+      if (mel > 0) this.playBell(mel, show.t > TL('morphStart') ? 0.095 : 0.072);
+    } else {
+      const note = ch.arp[this.stepIdx % ch.arp.length];
+      this.playBell(note, show.t > TL('morphStart') ? 0.085 : 0.065);
+    }
     this.stepIdx++;
   },
   startMusic() {
@@ -1480,7 +1599,7 @@ const Sound = {
    dimensions capped at 1920 px: H.264 encoders fail silently on odd sizes and on the very
    large canvases you get with Windows display scaling (e.g. 2400x1350).
    ===================================================================== */
-const fileBase = () => `drone-show-${(state.name || 'selfie').toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+const fileBase = () => `${state.mode === 'birthday' ? 'birthday' : 'drone'}-show-${(state.name || 'selfie').toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
 const capCanvas = document.createElement('canvas');
 const capCtx = capCanvas.getContext('2d');
 function captureSize() {
@@ -1650,7 +1769,19 @@ const show = { running: false, t: 0, sphereAssigned: false, morphAssigned: false
   nextFw: 0, endShown: false, recStopped: false, flareT: 0, flareNext: 4 };
 const caption = { current: 0, pending: 0, alpha: 0 };
 
+function bdayCaption() {
+  const greet = (typeof bdayTitle !== 'undefined' && bdayTitle && bdayTitle.value ? bdayTitle.value : 'Happy Birthday').trim() || 'Happy Birthday';
+  const nm = state.name ? state.name.trim() : '';
+  const title = nm ? `${greet}, ${nm}` : greet;
+  const sub = (typeof bdayMsg !== 'undefined' && bdayMsg && bdayMsg.value ? bdayMsg.value : 'May every star shine for you tonight ❤️').trim();
+  return [`🎂 ${title} ❤️`, sub];
+}
+
 function updateCaption(t, dt) {
+  if (state.mode === 'birthday') {
+    captionLayer.mat.uniforms.opacity.value = smoothstep(TL('morphStart'), TL('morphStart') + 1.1, t);
+    return;
+  }
   if (!CONFIG.captions.length) { captionLayer.mat.uniforms.opacity.value = 0; return; }
   caption.pending = t < TL('introEnd') ? 0 : 1;
   if (caption.pending !== caption.current) {
@@ -1717,7 +1848,7 @@ function startShow() {
   show.t = 0; show.running = true; show.endShown = false; show.recStopped = false;
   show.nextFw = 0; show.flareNext = TL('morphEnd') + 1;
   caption.current = caption.pending = 0; caption.alpha = 0;
-  drawCaption(captionLayer.canvas, captionLayer.canvas.width, captionLayer.canvas.height, CONFIG.captions[0]);
+  drawCaption(captionLayer.canvas, captionLayer.canvas.width, captionLayer.canvas.height, state.mode === 'birthday' ? bdayCaption() : CONFIG.captions[0]);
   captionLayer.tex.needsUpdate = true;
   clearFireworks();
   initDrones();
@@ -1733,10 +1864,21 @@ function startShow() {
    ===================================================================== */
 const $ = id => document.getElementById(id);
 const ui = $('ui'), drop = $('drop'), fileInput = $('file'), preview = $('preview'), thumb = $('thumb');
+const modeTabs = $('modeTabs'), bdayPanel = $('bdayPanel'), bdayTitle = $('bdayTitle'), bdayMsg = $('bdayMsg');
 const nameInput = $('name'), brightInput = $('bright'), zoomInput = $('zoom'), zoomVal = $('zoomVal'), resetPosBtn = $('resetPos'), bgToggle = $('bgRemove'), maskToggle = $('mask'), colorToggle = $('photoColor'), recToggle = $('rec'), sndToggle = $('snd');
 const launchBtn = $('launch'), stats = $('stats'), hud = $('hud'), soundBtn = $('soundBtn');
 const endbar = $('endbar'), replayBtn = $('replay'), newBtn = $('newPhoto'), dlBtn = $('download');
-const state = { img: null, cut: null, gray: null, formation: null, name: '', view: { zoom: 1, panX: 0, panY: 0 } };
+const state = { img: null, cut: null, gray: null, formation: null, name: '', mode: 'portrait', view: { zoom: 1, panX: 0, panY: 0 } };
+
+function setMode(mode) {
+  state.mode = mode === 'birthday' ? 'birthday' : 'portrait';
+  if (modeTabs) modeTabs.querySelectorAll('.tab').forEach(btn => btn.classList.toggle('active', btn.dataset.mode === state.mode));
+  if (bdayPanel) bdayPanel.hidden = state.mode !== 'birthday';
+  nameInput.placeholder = state.mode === 'birthday' ? 'Her name (e.g. Ananya)' : 'Your name';
+  launchBtn.textContent = state.mode === 'birthday' ? '🎂 Launch Birthday Show' : 'Launch Show';
+  document.body.classList.toggle('bday-mode', state.mode === 'birthday');
+  if (state.gray) rebuild();
+}
 
 function thresholdValue() { return CONFIG.threshold - (parseFloat(brightInput.value) || 0) * 0.10; }
 
@@ -1759,7 +1901,10 @@ function drawPreview(F) {
     g.beginPath(); g.arc(ox + x * s, oy - y * s, Math.max(0.5, baseRad * sz), 0, Math.PI * 2); g.fill();
   };
   for (let i = 0; i < F.faceCount; i++) dot(F.face[i * 3], F.face[i * 3 + 1], F.fcol[i * 3], F.fcol[i * 3 + 1], F.fcol[i * 3 + 2], F.falpha[i], F.fsize[i]);
-  for (let i = 0; i < F.nameCount; i++) dot(F.name[i * 2], F.name[i * 2 + 1], NAMEC[0], NAMEC[1], NAMEC[2], 1, 1.08);
+  for (let i = 0; i < F.nameCount; i++) {
+    const r = F.ncol ? F.ncol[i * 3] : NAMEC[0], gg = F.ncol ? F.ncol[i * 3 + 1] : NAMEC[1], b = F.ncol ? F.ncol[i * 3 + 2] : NAMEC[2];
+    dot(F.name[i * 2], F.name[i * 2 + 1], r, gg, b, 1, 1.08);
+  }
 }
 
 function dotPreset() { const r = document.querySelector('input[name="dots"]:checked'); return r ? r.value : CONFIG.defaultPreset; }
@@ -1780,10 +1925,10 @@ function rebuild() {
   allocDrones(CONFIG.dronePresets[dotPreset()]);
   state.name = nameInput.value.trim();
   applyBrightness(state.gray, parseFloat(brightInput.value) || 0);
-  state.formation = buildFormation(state.gray, state.name, thresholdValue(), colorToggle.checked);
+  state.formation = buildFormation(state.gray, state.name, thresholdValue(), colorToggle.checked, state.mode, bdayTitle ? bdayTitle.value : '');
   drawPreview(state.formation);
   const F = state.formation;
-  stats.textContent = `${N} drones · ${F.faceCount} face · ${F.nameCount} name${F.hidden > 0 ? ` · ${F.hidden} resting` : ''}`;
+  stats.textContent = `${N} drones · ${F.faceCount} face · ${F.nameCount} ${state.mode === 'birthday' ? 'wish & hearts' : 'name'}${F.hidden > 0 ? ` · ${F.hidden} resting` : ''}`;
   launchBtn.disabled = false;
 }
 let rebuildTimer = 0;
@@ -1878,6 +2023,16 @@ resetPosBtn.addEventListener('click', () => {
   state.view.zoom = 1; state.view.panX = 0; state.view.panY = 0;
   refreshFraming();
 });
+if (modeTabs) modeTabs.addEventListener('click', e => {
+  const btn = e.target.closest('.tab');
+  if (btn && btn.dataset.mode) setMode(btn.dataset.mode);
+});
+document.querySelectorAll('.bday-chip').forEach(chip => chip.addEventListener('click', () => {
+  if (bdayTitle && chip.dataset.title) bdayTitle.value = chip.dataset.title;
+  if (bdayMsg && chip.dataset.msg) bdayMsg.value = chip.dataset.msg;
+  rebuildSoon();
+}));
+if (bdayTitle) bdayTitle.addEventListener('input', rebuildSoon);
 nameInput.addEventListener('input', rebuildSoon);
 brightInput.addEventListener('input', rebuildSoon);
 bgToggle.addEventListener('change', () => { if (state.img) useImage(state.img, true); });
@@ -1896,7 +2051,7 @@ launchBtn.addEventListener('click', async () => {
     if ((needAudio && Rec.mimeAudio === null) || (!needAudio && Rec.mimeVideo === null)) {
       launchBtn.disabled = true; launchBtn.textContent = 'Preparing video recorder…';
       await Rec.probe(needAudio);
-      launchBtn.disabled = false; launchBtn.textContent = 'Launch Show';
+      launchBtn.disabled = false; launchBtn.textContent = state.mode === 'birthday' ? '🎂 Launch Birthday Show' : 'Launch Show';
     }
   }
   ui.classList.add('hidden');

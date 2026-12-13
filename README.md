@@ -16,7 +16,7 @@ A browser-based **3D Drone Light Show & Dot-Matrix Portrait Generator** built in
   - **Photo colors** (on by default): Preserves natural skin tones, hair highlights, flowers, and clothing colors.
   - **Classic Warm Drone Mode** (toggle off **Photo colors**): Renders in a balanced warm amber/peach/ivory drone palette.
 - **Drone Density Presets** — Choose between **Big** (`3,400` drones), **Medium** (`5,400` drones), and **Fine** (`8,200` drones, default).
-- **Custom Name Formation** — Renders up to 16 uppercase characters below the portrait using Poisson-disc stroke sampling with an automatic exclusion zone so the text stays crisp.
+- **Two Modes (`✨ Portrait` & `🎂 Birthday Wish`)** — Keeps **Portrait** as the clean default mode, plus a **Birthday Wish** tab featuring a beating 3D volumetric drone Heart, rose-pink & gold multi-line birthday drone text with floating dot-hearts, glowing top birthday wish banner, heart-shaped fireworks, and a "Happy Birthday" celesta music-box melody.
 - **20-Second 3D Drone Show & Fireworks Finale** — Animates drone takeoff with divergence-free flow turbulence, a rotating 3D Fibonacci sphere, smooth morphing into the portrait + name, and synchronized fireworks bursts and rings over a glowing city skyline.
 - **Image & Video Export** — Capture PNG snapshots mid-show or at the end, and record the show to `.mp4` (or `.webm` fallback via `MediaRecorder`).
 - **Optional Procedural Sound** — Built-in Web Audio API ambient pad and firework pop synthesizer (muted by default).
@@ -37,6 +37,7 @@ A browser-based **3D Drone Light Show & Dot-Matrix Portrait Generator** built in
 
 ## Controls & UI
 
+- **Mode Tabs (`✨ Portrait` / `🎂 Birthday Wish`)** — **Portrait** is active by default; switch to **Birthday Wish** to customize the greeting, preset wish chips, and sweet message.
 - **Photo Dropzone** — Click or drag & drop any image (`accept="image/*"`). Shows a live dot-matrix preview with the original thumbnail.
 - **Your name** — Optional name (max 16 chars) placed below the portrait.
 - **Darker / Brighter** — Adjusts gamma exposure and sampling threshold in real time.
