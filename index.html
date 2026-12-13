@@ -26,7 +26,7 @@
   .card h1 { font-family:"Arial Black","Segoe UI Black","Helvetica Neue",Arial,sans-serif; font-weight:900;
     font-size:30px; letter-spacing:.5px; transform:scaleX(1.08); transform-origin:left; line-height:1.05; }
   .card .sub { color:var(--lime); font-weight:700; font-size:14px; margin-top:-6px; }
-  .drop { position:relative; display:block; width:100%; aspect-ratio:1/1; max-height:44vh; margin:0 auto;
+  .drop { position:relative; display:block; width:min(100%, 42vh); aspect-ratio:1/1; margin:0 auto;
     border-radius:18px; border:1.5px dashed rgba(255,181,158,.45); background:rgba(255,255,255,.03);
     cursor:pointer; overflow:hidden; transition:border-color .2s, background .2s; }
   .drop:hover, .drop.drag { border-color:var(--peach); background:rgba(255,181,158,.07); }
@@ -54,8 +54,8 @@
     color:rgba(255,255,255,.85); font-size:11px; font-weight:600; cursor:pointer; }
   .mini-btn:hover { border-color:var(--peach); color:#fff; }
   .tabs { display:flex; gap:6px; padding:4px; border-radius:14px; background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.1); }
-  .tab { flex:1; border:0; border-radius:10px; padding:9px 10px; font-size:12.5px; font-weight:700; cursor:pointer;
-    background:transparent; color:rgba(255,255,255,.65); transition:background .2s, color .2s, box-shadow .2s; }
+  .tab { flex:1; border:0; border-radius:10px; padding:9px 6px; font-size:clamp(11.5px, 3.2vw, 12.5px); font-weight:700; cursor:pointer;
+    white-space:nowrap; background:transparent; color:rgba(255,255,255,.65); transition:background .2s, color .2s, box-shadow .2s; }
   .tab.active { background:linear-gradient(135deg, rgba(255,181,158,.24), rgba(255,111,174,.24)); color:var(--pale);
     box-shadow:inset 0 0 0 1px rgba(255,181,158,.45); }
   .bday-panel { display:flex; flex-direction:column; gap:8px; padding:10px; border-radius:14px;
@@ -69,8 +69,9 @@
   .field { width:100%; padding:13px 14px; border-radius:12px; border:1px solid rgba(255,255,255,.14);
     background:rgba(255,255,255,.05); color:#fff; font-size:16px; letter-spacing:3px; text-transform:uppercase; outline:none; }
   .field:focus { border-color:var(--peach); box-shadow:0 0 0 3px rgba(255,181,158,.15); }
-  .row { display:flex; align-items:center; justify-content:space-between; gap:10px; font-size:13px; color:rgba(255,255,255,.75); }
-  .row input[type=range] { flex:1; accent-color:var(--peach); }
+  .row { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:13px; color:rgba(255,255,255,.75); }
+  .row > span { flex-shrink:0; }
+  .row input[type=range] { flex:1; min-width:0; accent-color:var(--peach); }
   .toggles { display:flex; flex-wrap:wrap; gap:8px; }
   .chip { display:flex; align-items:center; gap:6px; font-size:12px; padding:7px 11px; border-radius:20px;
     background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.1); cursor:pointer; user-select:none; }
@@ -85,8 +86,8 @@
   .seg > span { margin-right:4px; }
   .seg label { flex:1; }
   .seg input { display:none; }
-  .seg b { display:block; text-align:center; font-weight:600; font-size:12px; padding:8px 0; border-radius:10px; cursor:pointer;
-    background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.1); }
+  .seg b { display:block; text-align:center; font-weight:600; font-size:clamp(11px, 3vw, 12px); padding:8px 4px; border-radius:10px; cursor:pointer;
+    white-space:nowrap; background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.1); }
   .seg input:checked + b { background:rgba(255,181,158,.2); border-color:var(--peach); color:var(--pale); }
   .note { font-size:11px; color:rgba(255,255,255,.4); text-align:center; }
   .dev-badge { display:flex; align-items:center; justify-content:center; gap:7px; margin:4px auto 0; padding:9px 18px;
@@ -127,19 +128,31 @@
 
   @media (max-width: 480px) {
     #ui { padding:max(10px, env(safe-area-inset-top)) 12px max(14px, env(safe-area-inset-bottom)); }
-    .card { gap:9px; }
+    .card { gap:8px; }
     .card h1 { font-size:25px; transform:scaleX(1.04); }
     .card .sub { font-size:13px; margin-top:-4px; }
-    .drop { max-height:min(39dvh, 300px); border-radius:14px; }
+    .drop { width:min(100%, 38dvh, 290px); border-radius:14px; }
+    .bday-panel { padding:8px; gap:6px; }
+    .bday-panel .field { font-size:12.5px; padding:9px 10px; }
+    .bday-chip { font-size:10.5px; padding:4px 8px; }
     .field { padding:11px 12px; letter-spacing:2px; }
     .chip { font-size:11.5px; padding:6px 10px; }
-    .seg b { padding:7px 0; }
+    .seg b { padding:7px 4px; }
     #launch { padding:13px; font-size:15px; }
     #endbar { bottom:max(14px, env(safe-area-inset-bottom)); gap:6px; max-width:96vw; }
     .pill { padding:8px 12px; font-size:12.5px; }
     #backBtn { height:36px; padding:0 12px; font-size:12.5px; }
     .icon-btn { width:36px; height:36px; font-size:15px; }
     .dev-badge { font-size:12px; padding:7px 14px; }
+  }
+  @media (max-height: 540px) {
+    #ui { padding:max(8px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom)); }
+    .card { gap:7px; }
+    .drop { width:min(100%, 42dvh, 240px); }
+    #backBtn { height:34px; padding:0 11px; font-size:12px; }
+    .icon-btn { width:34px; height:34px; font-size:15px; }
+    #endbar { bottom:max(10px, env(safe-area-inset-bottom)); gap:6px; }
+    .pill { padding:7px 12px; font-size:12px; }
   }
 </style>
 </head>
@@ -370,18 +383,23 @@ function drawCaption(cv, w, h, cap) {
   g.clearRect(0, 0, w, h);
   if (!cap) return;
   const [title, sub] = cap;
-  const sx = 1.08;
-  let ts = Math.min(w * 0.095, h * 0.056);
+  const isBday = typeof state !== 'undefined' && state && state.mode === 'birthday';
+  const pxRatio = (typeof view !== 'undefined' && view.cssW) ? (w / view.cssW) : 1;
+  const isNarrow = w < 640 * pxRatio;
+  const sx = isNarrow ? 1.03 : 1.08;
+  let ts = isBday ? Math.min(w * 0.082, h * 0.052) : Math.min(w * 0.095, h * 0.056);
+  const maxTitleW = isBday ? (isNarrow ? w * 0.88 : Math.max(w * 0.45, Math.min(w * 0.78, w - 320 * pxRatio))) : w * 0.88;
   g.textBaseline = 'alphabetic'; g.textAlign = 'center';
   g.font = `900 ${ts}px "Arial Black","Segoe UI Black","Helvetica Neue",Arial,sans-serif`;
   const rawW = g.measureText(title).width * sx;
-  if (rawW > w * 0.88) {
-    ts *= (w * 0.88) / rawW;
+  if (rawW > maxTitleW) {
+    ts *= maxTitleW / rawW;
     g.font = `900 ${ts}px "Arial Black","Segoe UI Black","Helvetica Neue",Arial,sans-serif`;
   }
   const tw = g.measureText(title).width * sx;
-  const y = Math.max(ts * 1.45, h * 0.09);
-  const isBday = state && state.mode === 'birthday';
+  const y = isBday
+    ? (isNarrow ? Math.max(54 * pxRatio + ts * 1.05, h * 0.12) : Math.max(ts * 1.4, h * 0.085))
+    : Math.max(ts * 1.45, h * 0.09);
   g.save(); g.translate(w / 2, y); g.scale(sx, 1);
   g.shadowColor = isBday ? 'rgba(255,110,175,0.65)' : 'rgba(255,255,255,0.35)'; g.shadowBlur = ts * 0.28;
   g.fillStyle = isBday ? '#fff0f6' : '#ffffff'; g.fillText(title, 0, 0); g.restore();
@@ -459,7 +477,8 @@ function resize() {
   const lw = Math.round(w * res), lh = Math.round(h * res);
   drawSky(skyLayer.canvas, lw, lh); skyLayer.tex.needsUpdate = true;
   drawSkyline(skylineLayer.canvas, lw, lh); skylineLayer.tex.needsUpdate = true;
-  drawCaption(captionLayer.canvas, lw, lh, CONFIG.captions[caption.current]); captionLayer.tex.needsUpdate = true;
+  const capData = (typeof state !== 'undefined' && state && state.mode === 'birthday') ? bdayCaption() : CONFIG.captions[caption.current];
+  drawCaption(captionLayer.canvas, lw, lh, capData); captionLayer.tex.needsUpdate = true;
   layout = computeLayout(state.formation);
   fwMat.uniforms.uSize.value = view.unit * 0.95;
   flare.scale.setScalar(view.unit * 34);
@@ -1123,9 +1142,9 @@ function buildFormation(proc, name, T0, usePhotoColor, mode = 'portrait', bdayTi
 
 function computeLayout(F) {
   const bb = F ? F.bbox : { minX: -0.65, maxX: 0.65, minY: -0.95, maxY: 0.667 };
-  const H = view.H, W = view.W, isPort = W < H, isBday = state && state.mode === 'birthday';
-  const top = H / 2 - H * (isBday ? (isPort ? 0.16 : 0.17) : (isPort ? 0.09 : 0.08));
-  const bottom = -H / 2 + H * (isPort ? 0.17 : 0.14);
+  const H = view.H, W = view.W, isPort = W < H, isShort = view.cssH < 540, isBday = typeof state !== 'undefined' && state && state.mode === 'birthday';
+  const top = H / 2 - H * (isBday ? (isPort ? 0.19 : (isShort ? 0.22 : 0.17)) : (isPort ? 0.09 : (isShort ? 0.12 : 0.08)));
+  const bottom = -H / 2 + H * (isPort ? 0.17 : (isShort ? 0.18 : 0.14));
   const availH = top - bottom, availW = W * 0.92;
   const bw = bb.maxX - bb.minX, bh = bb.maxY - bb.minY;
   const k = Math.min(availW / bw, availH / bh);
@@ -1926,6 +1945,7 @@ function rebuild() {
   state.name = nameInput.value.trim();
   applyBrightness(state.gray, parseFloat(brightInput.value) || 0);
   state.formation = buildFormation(state.gray, state.name, thresholdValue(), colorToggle.checked, state.mode, bdayTitle ? bdayTitle.value : '');
+  layout = computeLayout(state.formation);
   drawPreview(state.formation);
   const F = state.formation;
   stats.textContent = `${N} drones · ${F.faceCount} face · ${F.nameCount} ${state.mode === 'birthday' ? 'wish & hearts' : 'name'}${F.hidden > 0 ? ` · ${F.hidden} resting` : ''}`;
